@@ -1,0 +1,12 @@
+{
+  "synthetic": true,
+  "applications": [
+    {
+      "id": "80000000-0000-4000-8000-000000000001",
+      "number": "APM-MOCK-1",
+      "name": "Example CRM (MOCK)",
+      "installStatus": "In Production",
+      "criticalityRating": "2 - High"
+    }
+  ]
+}

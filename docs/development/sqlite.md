@@ -197,3 +197,11 @@ This is separate from Linux auto-login, whose Unix socket and verified
 client certificate requirements remain unchanged. Production SSO and
 PostgreSQL settings remain unchanged. The Windows CI job verifies the local
 HTTP runtime; the full business feature readiness gates remain separate.
+
+## Local installers
+
+Use [install/README.md](../../install/README.md) for the native launchers.
+Run `install\install.bat` in Windows Command Prompt or
+`bash install/install.sh` on Linux. The Windows launcher does not invoke
+PowerShell. These are local-development installers, not server deployment
+scripts; both use the isolated localhost-only SQLite mode.

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { loadCardOrder, saveCardOrder, changeCardOrder } from './domain-card-order'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import { useMe } from '../../auth/use-me'
@@ -9,7 +10,7 @@ import { useTraceStore } from '../traceability/trace-store'
 import { useTctReportingContext } from './reporting-context'
 import { ReportingFilters, contextAvailable } from './ReportingFilters'
 import { OptionsSchema, type ReportingOptions } from './tct-reporting.schemas'
-import { DOMAIN_FIELDS, DOMAINS, emptyMetrics, isDomain, validInput, type Domain, type DomainReport, type Metrics, type ReportInput } from '../../../../NestJS_Backend/src/modules/tct/domain-reporting'
+import { DOMAIN_FIELDS, emptyMetrics, isDomain, validInput, type Domain, type DomainReport, type Metrics, type ReportInput } from '../../../../NestJS_Backend/src/modules/tct/domain-reporting'
 import { syntheticReportingIdentityAllowed } from '../../../../NestJS_Backend/src/modules/tct/domain/synthetic-reporting-access'
 const PATH='/api/v1/dev/tct/domains'
 const KEY=['tct','domain-reports'] as const
@@ -25,6 +26,9 @@ function Fields({domain,metrics,update,disabled}:{domain:Domain;metrics:Metrics;
 function Domains({options,userId}:{options:ReportingOptions;userId:string}) {
   const client=useQueryClient(), trace=useTraceStore(state=>state.enabled)
   const [context,setContext]=useTctReportingContext(userId,options)
+  const [order,setOrder]=useState(()=>loadCardOrder(userId))
+  const [orderNotice,setOrderNotice]=useState('')
+  const reorder=(domain:Domain|'',direction:number,reset=false)=>{const next=changeCardOrder(order,domain,direction,reset);setOrder(next);setOrderNotice(saveCardOrder(userId,next)?'Personal order saved.':'Card order changed for this session only.')}
   const {year,month}=context
   const valid=contextAvailable(context,options)
   const [editing,setEditing]=useState<ReportInput|null>(null)
@@ -36,16 +40,18 @@ function Domains({options,userId}:{options:ReportingOptions;userId:string}) {
   return <>
     <ReportingFilters options={options} context={context} onChange={setContext} disabled={!!editing||!!governance}/>
     <p className="text-sm text-text-subdued">Domain reports are month-based. Function selection is retained for Tech-to-Enterprise View only.</p>
-    {trace&&<div className="flex flex-wrap gap-2">{['BR-056','COC-2641','COC-2643','BR-081','COC-2889','COC-2891','COC-2895','COC-2900'].map(id=><Tag key={id} className={BR_CHANGE_CLASS}>{id}</Tag>)}</div>}
+    {trace&&<div className="flex flex-wrap gap-2">{['BR-056','COC-2641','COC-2643','BR-081','COC-2889','COC-2891','COC-2895','COC-2900','BR-082','COC-2909','COC-2911'].map(id=><Tag key={id} className={BR_CHANGE_CLASS}>{id}</Tag>)}</div>}
     {!valid&&<PageMessage variant="warning" title="Reset unavailable reporting selections"/>}
     {valid&&data.isPending&&<p role="status">Loading domain reports…</p>}
     {valid&&data.isError&&<PageMessage variant="error" title="Unable to load domain reports" action={<Button onClick={()=>void data.refetch()}>Retry</Button>}/>}
-    {valid&&data.isSuccess&&<div className="grid gap-4 xl:grid-cols-2">{DOMAINS.map(domain=>{
+    {valid&&data.isSuccess&&<div className="flex flex-wrap gap-2 items-center"><Button variant="secondary" disabled={!!editing||!!governance} onClick={()=>reorder('',0,true)}>Reset personal card order</Button><span role="status" className="text-sm text-text-subdued">{orderNotice||'Card ordering is personal to this account and browser.'}</span></div>}
+    {valid&&data.isSuccess&&<div className="grid gap-4 xl:grid-cols-2">{order.map((domain,index)=>{
       const versions=data.data.items.filter(row=>row.domain===domain).sort((a,b)=>b.revision-a.revision)
       const current=versions[0],metrics=current?.metrics??emptyMetrics(domain)
       return <article key={domain} className="flex min-w-0 flex-col gap-3 rounded-card border border-divider-default p-4" aria-label={name(domain)}>
         <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="heading-3">{name(domain)}</h2><Tag>{current?.status??'No report'}</Tag><Button variant="secondary" disabled={!!editing||!!governance||!!current&&current.status!=='Draft'} aria-label={'Edit '+name(domain)} onClick={()=>{save.reset();setEditing({domain,year,month,metrics:{...metrics},commentary:current?.commentary??'',revision:current?.revision??0,action:'save'})}}>Edit</Button></div>
         {current&&current.status!=='Draft'&&<div className="flex flex-wrap gap-2">{(current.status==='Submitted'?['publish','reopen']:current.status==='Published'?['lock','reopen']:['reopen']).map(action=><Button key={action} variant="secondary" disabled={!!editing||!!governance||save.isPending} onClick={()=>{save.reset();setGovernance({report:current,action:action as 'publish'|'lock'|'reopen',reason:'',approvalRef:'',confirmed:false})}}>{action==='publish'?'Simulate publication':action==='lock'?'Lock report':'Reopen report'}</Button>)}</div>}
+        <div className="flex gap-2"><Button variant="secondary" aria-label={'Move '+name(domain)+' earlier'} disabled={index===0||!!editing||!!governance} onClick={()=>reorder(domain,-1)}>Move earlier</Button><Button variant="secondary" aria-label={'Move '+name(domain)+' later'} disabled={index===order.length-1||!!editing||!!governance} onClick={()=>reorder(domain,1)}>Move later</Button></div>
         <Fields domain={domain} metrics={metrics}/>
         <p className="whitespace-pre-wrap break-words text-sm">{current?.commentary||'No commentary recorded.'}</p>
         <p className="text-sm text-text-subdued">{current?'Synthetic manual input · revision '+current.revision+' · '+current.updatedAt:'No values recorded. No enterprise KPI source connected.'}</p>

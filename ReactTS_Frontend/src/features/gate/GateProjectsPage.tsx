@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { GateArchitecture } from './GateReference'
 import { GateHistory } from './GateHistory'
 import { GateWorkflowPanel } from './GateWorkflowPanel'
 import { GateDraftWorkspace } from './GateDraftWorkspace'
@@ -135,7 +136,7 @@ function ProjectReference({ project }: { project: GateProject }) {
     </section>}
     {!isReference && canAssign && project.workflowStage === 'projectTeam' && <TeamAssignment key={project.id} project={project} />}
     {!isReference && project.workflowStage === 'projectTeam' && !canAssign && <PageMessage variant="informative" title="Awaiting team assignment by the assigned Portfolio Lead" />}
-    {!isReference && project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" />{draftOpen ? <GateDraftWorkspace project={project} /> : <><h3 className="heading-4">Architecture Discovery Workshop</h3><PageMessage variant="informative" title="Architecture details are read-only and await an authorized TRM source. Draft preparation can progress in parallel." /><Button onClick={()=>setDraftOpen(true)}>Start Draft Preparation</Button></>}</>}
+    {!isReference && project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" />{draftOpen ? <GateDraftWorkspace project={project} /> : <><h3 className="heading-4">Architecture Discovery Workshop</h3><GateArchitecture projectId={project.id}/><PageMessage variant="informative" title="Draft preparation can progress in parallel." /><Button onClick={()=>setDraftOpen(true)}>Start Draft Preparation</Button></>}</>}
     {currentStage >= 3 && <GateWorkflowPanel project={project} />}
     <GateHistory projectId={project.id} />
   </section>

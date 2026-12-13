@@ -1,5 +1,6 @@
 import { WorkflowAction,WorkflowState,WorkflowError,transition,stageFor,malaysiaDate,actionsForStep } from '../features/gate/gate-workflow'
-import { ApprovalWrite, InitiationWrite } from '../features/gate/gate-draft.schemas'
+import { activeCentre,syntheticCentres,syntheticArchitecture } from '../features/gate/gate-reference'
+import { ApprovalData,ApprovalWrite, InitiationWrite } from '../features/gate/gate-draft.schemas'
 import type { Me } from '../auth/auth-store'
 import { GateSubmissionSchema, PORTFOLIOS, nextGateProjectId } from '../../../NestJS_Backend/src/modules/gate/gate-project.schemas'
 import { GateProjectSchema } from '../features/gate/gate-project.schemas'
@@ -45,7 +46,7 @@ function recordEvent(db:Sqlite,id:string,action:string){db.run('INSERT INTO gate
 function workflowRecord(db:Sqlite,id:string){const row=rows(db,'SELECT payload FROM gate_draft WHERE id=?',['workflow:'+id])[0];return row?WorkflowState.parse(JSON.parse(String(row.payload))):null}
 function projectView(db:Sqlite,p:Record<string,Value>){
  const stage=p.workflowStage,ready=['architectureDiscovery','projectApproval','financialChargeCode'].includes(String(stage))
- return GateProjectSchema.parse({...p,canConfirmLead:stage==='portfolioLead',canReplaceLead:stage==='portfolioLead'&&p.portfolio==='Technology',canAssignTeam:stage==='projectTeam',canEditDraft:stage==='architectureDiscovery',leadIsInitiator:leadId(p)===ADMIN,canWorkflowAct:ready&&actionsForStep(workflowRecord(db,String(p.id))?.step??'Draft').length>0})
+ return GateProjectSchema.parse({...p,portfolioLeadId:leadId(p),canConfirmLead:stage==='portfolioLead',canReplaceLead:stage==='portfolioLead'&&p.portfolio==='Technology',canAssignTeam:stage==='projectTeam',canEditDraft:stage==='architectureDiscovery',leadIsInitiator:leadId(p)===ADMIN,canWorkflowAct:ready&&actionsForStep(workflowRecord(db,String(p.id))?.step??'Draft').length>0})
 }
 function draftRequest(db: Sqlite, key: string, method: string, body: unknown, approval: boolean): Response {
   const current = rows(db, 'SELECT payload,revision,updatedAt FROM gate_draft WHERE id=?', [key])[0]
@@ -86,6 +87,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     const project = rows(db,'SELECT * FROM projects WHERE id=?',[id])[0]
     if (!project) return error(404,'Project not found')
     if (!action && method === 'GET') return response(projectView(db,project))
+    if(action==='reference'&&method==='GET')return response({staff:STAFF,sponsors:STAFF,centres:syntheticCentres().filter(x=>x.active),architecture:syntheticArchitecture(['architectureDiscovery','projectApproval','financialChargeCode'].includes(String(project.workflowStage)))})
     if(action==='history'&&method==='GET')return response({items:rows(db,'SELECT action,actorId,occurredAt FROM gate_event WHERE projectId=? ORDER BY id',[id])})
     if(action==='workflow'){
       const key='workflow:'+id,row=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',[key])[0]
@@ -95,8 +97,18 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
       if(project.workflowStage!==(prior?stageFor(prior):'architectureDiscovery'))return error(409,'Complete required stages first')
       const draft=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',['approval:'+id])[0]
       const now=new Date(),at=now.toISOString()
+      const input=WorkflowAction.parse(body),centres=syntheticCentres(),architecture=syntheticArchitecture(project.workflowStage==='architectureDiscovery')
+      if(input.action==='submit'){
+        if(!draft||!architecture.ready)return error(409,'Synthetic source and saved draft required')
+        const snapshot=ApprovalData.parse(JSON.parse(String(draft.payload)))
+        if(!activeCentre(centres,snapshot.costCentre)||![snapshot.sponsor,snapshot.businessOwner,snapshot.businessProductOwner].every(id=>STAFF.some(x=>x.id===id)))return error(409,'Select active synthetic references')
+        if(snapshot.delivery.some(row=>row.pic&&!STAFF.some(x=>x.id===row.pic)))return error(409,'Select active PIC')
+      }
+      if(input.action==='confirm-centre'&&!activeCentre(centres,prior?.versions.at(-1)?.snapshot.costCentre))return error(409,'Revise inactive centre')
+      if(input.action==='revise-centre'&&!activeCentre(centres,input.centre))return error(409,'Select active centre')
+      if(input.action==='finance-complete'&&!activeCentre(centres,prior?.centre))return error(409,'Confirm active centre')
       let next
-      try{next=transition(prior,WorkflowAction.parse(body),draft?{revision:Number(draft.revision),data:JSON.parse(String(draft.payload))}:null,ADMIN,at,malaysiaDate(now))}
+      try{next=transition(prior,{...input,architectureConfirmed:architecture.ready},draft?{revision:Number(draft.revision),data:JSON.parse(String(draft.payload))}:null,ADMIN,at,malaysiaDate(now),architecture)}
       catch(err){if(err instanceof WorkflowError)return error(409,err.message);throw err}
       db.run('INSERT INTO gate_draft VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updatedAt=excluded.updatedAt',[key,JSON.stringify(next),next.revision,at])
       db.run('UPDATE projects SET workflowStage=?,projectStatus=? WHERE id=?',[stageFor(next),next.step==='Execution'?'Execution':'Initiation & Planning',id])

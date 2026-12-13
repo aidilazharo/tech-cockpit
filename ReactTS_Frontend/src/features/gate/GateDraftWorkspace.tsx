@@ -4,6 +4,7 @@ import { Button, Dropdown, PageMessage, Tag, TextField, Textarea } from '../../c
 import { api } from '../../lib/api'
 import { useMe } from '../../auth/use-me'
 import { useTraceStore } from '../traceability/trace-store'
+import { useGateReference,GateReferenceSelect,GateArchitecture } from './GateReference'
 import { useGateWorkflow } from './GateWorkflowPanel'
 import { GateCostEditor } from './GateCostEditor'
 import { financialIssues, implementationTotals } from './gate-finance'
@@ -36,7 +37,8 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
   const me = useMe()
   const trace = useTraceStore(s => s.enabled)
   const workflow=useGateWorkflow(project.id)
-  const [architectureConfirmed,setArchitectureConfirmed]=useState(false)
+  const references=useGateReference(project.id)
+  const architectureConfirmed=references.data?.architecture.ready===true
   const canEdit = project.canEditDraft ?? (import.meta.env.MODE === 'offline')
   const path = '/api/v1/dev/gate/projects/' + encodeURIComponent(project.id) + '/draft'
   const query = useQuery({ queryKey: ['gate', 'draft', me.user.id, project.id], queryFn: () => api(path, { schema: ApprovalRecord }), staleTime: Infinity })
@@ -70,11 +72,12 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
   }, [dirty])
   if (query.isError) return <PageMessage variant="error" title="Unable to load approval draft" />
   if (!data) return <p role="status">Loading approval draft…</p>
-  const disabled = !canEdit || save.isPending
+  const disabled = !canEdit || save.isPending || workflow.action.isPending
   function update(patch: Partial<ApprovalData>) { if (disabled) return; setData(current => current ? { ...current, ...patch } : current); setDirty(true); setError(false) }
   const missing = issues(data)
+  if(references.isSuccess){const active=references.data.staff.map(x=>x.id);if(data.costCentre&&!references.data.centres.some(x=>x.active&&x.code===data.costCentre))missing['Project Details'].push('Select active cost centre');if(data.sponsor&&!references.data.sponsors.some(x=>x.id===data.sponsor))missing['Project Details'].push('Select configured sponsor');if([data.businessOwner,data.businessProductOwner].some(id=>id&&!active.includes(id)))missing['Project Details'].push('Select active business owners');if(data.delivery.some(row=>row.pic&&!active.includes(row.pic)))missing['Delivery Plan'].push('Select active PIC');}
   const total = Object.values(missing).reduce((sum,rows) => sum+rows.length,0)
-  const duration = data.start && data.end && data.end >= data.start ? Math.round((Date.parse(data.end)-Date.parse(data.start))/86400000)+1 : null
+  const duration = data.start && data.end && data.end >= data.start ? Math.round((Date.parse(data.end)-Date.parse(data.start))/86400000) : null
   return <section className="flex flex-col gap-4">
     <h3 className="heading-3">Draft Preparation</h3>
     {trace && <div className="flex flex-wrap gap-2">{['BR-061','BR-062','BR-063','BR-064','BR-065','BR-066','BR-067'].map(id => <Tag key={id}>{id}</Tag>)}</div>}
@@ -87,12 +90,17 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
       <Dropdown label="Programme" required value={data.programme} options={['TDA 2.0','ROP'].map(value => ({value,label:value}))} disabled={disabled} onValueChange={value => update({programme: value === 'TDA 2.0' || value === 'ROP' ? value : ''})} />
       <TextField label="Project Category" required value={data.category} disabled={disabled} onChange={e=>update({category:e.target.value})} />
       <Textarea label="Project Overview" required value={data.overview} disabled={disabled} onChange={e=>update({overview:e.target.value})} />
-      {(['sponsor','businessOwner','businessProductOwner','costCentre'] as const).map((key,i) => <TextField key={key} label={['EXCO Sponsor (draft reference)','Business Owner (draft reference)','Business Product Owner (draft reference)','Responsible Cost Centre (draft reference)'][i]} required value={data[key]} disabled={disabled} onChange={e=>update({[key]:e.target.value})} />)}
+      {(['sponsor','businessOwner','businessProductOwner'] as const).map((key,i) => <GateReferenceSelect key={key} label={['EXCO Sponsor','Business Owner','Business Product Owner'][i]} value={data[key]} items={(key==='sponsor'?references.data?.sponsors:references.data?.staff)??[]} disabled={disabled||!references.isSuccess} onChange={value=>update({[key]:value})}/>)}
+      <TextField label="Portfolio Lead" readOnly value={references.data?.staff.find(x=>x.id===project.portfolioLeadId)?.name??project.portfolioLeadId??''}/>
+      <TextField label="Workstream Lead" readOnly value={references.data?.staff.find(x=>x.id===project.workstreamLeadId)?.name??project.workstreamLeadId??''}/>
+      <TextField label="Product Manager" readOnly value={references.data?.staff.find(x=>x.id===project.productManagerId)?.name??project.productManagerId??''}/>
+      <h4 className="heading-4 md:col-span-2">Dates, Applications and Cost Centre</h4>
       <TextField label="Project Start Date" type="date" required value={data.start} disabled={disabled} onChange={e=>update({start:e.target.value})} />
       <TextField label="Project End Date" type="date" required value={data.end} disabled={disabled} onChange={e=>update({end:e.target.value})} />
       <TextField label="Project Duration (days)" readOnly value={duration === null ? '' : String(duration)} />
-      <TextField label="Confirmed Affected Applications" readOnly value="Awaiting verified TRM source" /><TextField label="Solution Readiness" readOnly value="Awaiting verified TRM source" />
-      <PageMessage variant="informative" title="Staff and Cost Centre references require authorized master-data validation before approval." />
+      <GateReferenceSelect label="Responsible Cost Centre" value={data.costCentre} items={(references.data?.centres??[]).filter(x=>x.active).map(x=>({id:x.code,name:x.name}))} codeFirst disabled={disabled||!references.isSuccess} onChange={value=>update({costCentre:value})} hint="If unsure, refer to the Finance InterCo Team."/>
+      <div className="md:col-span-2"><GateArchitecture projectId={project.id}/></div>
+      {references.isError&&<PageMessage variant="error" title="Synthetic reference data unavailable; submission held."/>}
     </div>}
     {(tab === 'Implementation Cost' || tab === 'Pre and Post Project Cost') && <GateCostEditor data={data} update={update} disabled={disabled} recurring={tab === 'Pre and Post Project Cost'} />}
     {tab === 'Benefit' && <div className="flex flex-col gap-3">
@@ -110,7 +118,8 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
     </div>}
     {tab === 'Delivery Plan' && <div className="flex flex-col gap-3">
       {data.delivery.map((row,i)=><div key={row.id} className="grid gap-2 rounded-card border border-divider-default p-3 md:grid-cols-2">
-        {(['activity','pic','start','end','remarks'] as const).map((key,j)=><TextField key={key} label={['Activity','PIC (optional)','Start Date','End Date','Remarks'][j]+' '+(i+1)} type={key==='start'||key==='end'?'date':'text'} required={key==='activity'||key==='start'||key==='end'} disabled={disabled} value={row[key]} onChange={e=>update({delivery:data.delivery.map(x=>x.id===row.id?{...x,[key]:e.target.value}:x)})} />)}
+        {(['activity','start','end','remarks'] as const).map((key,j)=><TextField key={key} label={['Activity','Start Date','End Date','Remarks'][j]+' '+(i+1)} type={key==='start'||key==='end'?'date':'text'} required={key!=='remarks'} disabled={disabled} value={row[key]} onChange={e=>update({delivery:data.delivery.map(x=>x.id===row.id?{...x,[key]:e.target.value}:x)})} />)}
+        <GateReferenceSelect label={'PIC (optional) '+(i+1)} value={row.pic} items={references.data?.staff??[]} disabled={disabled||!references.isSuccess} onChange={value=>update({delivery:data.delivery.map(x=>x.id===row.id?{...x,pic:value}:x)})}/>
         <Button variant="secondary" disabled={disabled} onClick={()=>update({delivery:data.delivery.filter(x=>x.id!==row.id)})}>Delete Activity</Button>
       </div>)}
       <Button disabled={disabled || data.delivery.length>=100} onClick={()=>update({delivery:[...data.delivery,{id:crypto.randomUUID(),activity:'',pic:'',start:'',end:'',remarks:''}]})}>Add Activity</Button>
@@ -120,8 +129,8 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
     {tab === 'Summary Overview' && <><h4 className="heading-4">{total} outstanding items</h4>
       {TABS.filter(name=>name!=='Summary Overview').map(name=><div key={name} className="rounded-card border border-divider-default p-3"><strong>{name}: {missing[name].length ? missing[name].length+' outstanding' : 'No draft field gaps detected'}</strong>{missing[name].map(item=><p key={item}>{item}</p>)}<Button variant="secondary" onClick={()=>setTab(name)}>Resolve / View {name}</Button></div>)}
       <PageMessage variant="warning" title="Synthetic submission only: no live TRM, staff or cost-centre verification. Approvals are simulated, not official." />
-      <label><input type="checkbox" checked={architectureConfirmed} onChange={e=>setArchitectureConfirmed(e.target.checked)} disabled={!workflow.query.data?.allowedActions.includes('submit')}/> Confirm synthetic Architecture Discovery readiness</label>
-      <Button disabled={disabled||dirty||revision===0||total>0||!architectureConfirmed||!workflow.query.data?.allowedActions.includes('submit')||workflow.action.isPending} onClick={()=>{if(window.confirm('Lock this saved synthetic package and submit for simulated approval?'))workflow.action.mutate({revision:workflow.query.data?.state?.revision??0,action:'submit',draftRevision:revision,architectureConfirmed})}}>Submit Project Approval</Button>
+      <p>Architecture source: {architectureConfirmed?'Synthetic TRM fixture ready (read-only)':'Source unavailable; submission held'}</p>
+      <Button disabled={disabled||dirty||revision===0||total>0||!architectureConfirmed||!workflow.query.data?.allowedActions.includes('submit')||workflow.action.isPending} onClick={()=>{if(window.confirm('Lock this saved synthetic package and submit for simulated approval?'))workflow.action.mutate({revision:workflow.query.data?.state?.revision??0,action:'submit',draftRevision:revision})}}>Submit Project Approval</Button>
       {!workflow.query.data?.allowedActions.includes('submit')&&<p>Submission requires an assigned synthetic team member and configured governance actors, or the explicitly enabled simulator.</p>}
       {workflow.action.isError&&<PageMessage variant="error" title={workflow.action.error instanceof Error?workflow.action.error.message:'Submission failed'}/>} </>}
     <Button variant="secondary" disabled={!canEdit || !dirty || save.isPending} onClick={()=>save.mutate(data)}>Save draft now</Button>

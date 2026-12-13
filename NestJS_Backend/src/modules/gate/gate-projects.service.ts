@@ -4,6 +4,7 @@ import { SQLITE_DEV_USERNAME } from '../../database/sqlite-runtime.js';
 import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
+import { activeCentre,readCentres,syntheticArchitecture } from './gate-reference.js';
 import { GovernanceConfig, actorActions, governanceRead, projectParticipant, teamMember } from './gate-governance.js';
 import { WorkflowState, WorkflowError, transition, stageFor, malaysiaDate, type WorkflowAction } from './gate-workflow.js';
 import { GateDraft } from './gate-draft.entity.js';
@@ -229,6 +230,17 @@ export class GateProjectsService {
       [project.proposedLeadId, project.workstreamLeadId, project.productManagerId].includes(principal.user.id);
   }
 
+  private centres() {
+    try{return readCentres(process.env.GATE_SYNTHETIC_CENTRES_JSON);}catch{throw new ConflictException('Synthetic centre configuration invalid');}
+  }
+
+  async reference(principal: Principal,id:string) {
+    const project=await this.get(principal,id),g=this.governance();
+    const staff=(await this.activeSyntheticStaff(this.em.fork())).map(user=>({id:user.id,name:(user.firstName+' '+user.lastName).trim()||user.username}));
+    return {staff,sponsors:g&&!this.canSimulate(principal,project)?staff.filter(user=>g.sponsorIds.includes(user.id)):staff,
+      centres:this.centres().filter(row=>row.active),architecture:syntheticArchitecture(['architectureDiscovery','projectApproval','financialChargeCode'].includes(project.workflowStage))};
+  }
+
   async history(principal: Principal,id:string) {
     await this.get(principal,id);
     const rows=await this.em.fork().find(AuditLog,{resourceId:id,resourceType:{$in:['gate-project','gate-draft']},action:{$like:'gate.%'}},{orderBy:{occurredAt:'asc',id:'asc'},limit:1000});
@@ -258,6 +270,16 @@ export class GateProjectsService {
         if(!actorActions(locked,prior,principal.user.id,governance,canSimulate).includes(input.action))throw new ForbiddenException('Synthetic workflow scope changed');
         if(locked.workflowStage!==(prior?stageFor(prior):'architectureDiscovery'))throw new ConflictException('Complete required stages first');
         const draft=await em.findOne(GateDraft,{id:'approval:'+id});
+        const centres=this.centres(),architecture=syntheticArchitecture(locked.workflowStage==='architectureDiscovery');
+        if(input.action==='submit'){
+          if(!draft||!architecture.ready)throw new ConflictException('Synthetic source and saved draft required');
+          const snapshot=ApprovalData.parse(JSON.parse(draft.payload)),active=(await this.activeSyntheticStaff(em)).map(user=>user.id);
+          if(!activeCentre(centres,snapshot.costCentre)||![snapshot.sponsor,snapshot.businessOwner,snapshot.businessProductOwner].every(actor=>active.includes(actor)))throw new ConflictException('Choose active synthetic Cost Centre, Sponsor, Business Owner and Business Product Owner');
+          if(snapshot.delivery.some(row=>row.pic&&!active.includes(row.pic)))throw new ConflictException('Select active synthetic PIC');
+        }
+        if(input.action==='confirm-centre'&&!activeCentre(centres,prior?.versions.at(-1)?.snapshot.costCentre))throw new ConflictException('Submitted centre is no longer active; revise centre');
+        if(input.action==='revise-centre'&&!activeCentre(centres,input.centre))throw new ConflictException('Select an active revised cost centre');
+        if(input.action==='finance-complete'&&!activeCentre(centres,prior?.centre))throw new ConflictException('Confirm an active cost centre first');
         if(input.action==='submit'&&!canSimulate){
           if(!governance||!draft)throw new ForbiddenException('Configured synthetic approvers and saved draft required');
           const snapshot=ApprovalData.parse(JSON.parse(draft.payload)),active=(await this.activeSyntheticStaff(em)).map(user=>user.id);
@@ -265,7 +287,7 @@ export class GateProjectsService {
           if(!governance.sponsorIds.includes(snapshot.sponsor)||!approvers.every(actor=>active.includes(actor)&&!teamMember(locked,actor)&&actor!==locked.initiatorId))throw new ForbiddenException('Assigned active, separate synthetic approval actors required; enter configured sponsor staff UUID');
         }
         const now=new Date(),at=now.toISOString();
-        const next=transition(prior,input,draft?{revision:draft.revision,data:JSON.parse(draft.payload)}:null,principal.user.id,at,malaysiaDate(now));
+        const next=transition(prior,{...input,architectureConfirmed:architecture.ready},draft?{revision:draft.revision,data:JSON.parse(draft.payload)}:null,principal.user.id,at,malaysiaDate(now),architecture);
         const payload=JSON.stringify(next);
         if(row){const changed=await em.nativeUpdate(GateDraft,{id:key,revision:input.revision},{payload,revision:next.revision,updatedAt:at});if(changed!==1)throw new ConflictException('Workflow changed');}
         else em.create(GateDraft,{id:key,payload,revision:next.revision,updatedAt:at});

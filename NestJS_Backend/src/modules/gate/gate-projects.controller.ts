@@ -17,7 +17,7 @@ function view(project: GateProject, principal: Principal) {
   const canReplaceLead = canConfirmLead && project.portfolio === 'Technology' && project.initiatorId === principal.user.id;
   const canAssignTeam = ownLead && project.workflowStage === 'projectTeam';
   return { id: project.id, title: project.title, overview: project.overview, portfolio: project.portfolio,
-    origin: project.origin, strategyProjectId: project.strategyProjectId, submittedAt: project.submittedAt, projectStatus: project.projectStatus, workflowStage: project.workflowStage, workstreamLeadId: project.workstreamLeadId, productManagerId: project.productManagerId, canConfirmLead, canReplaceLead, canAssignTeam, canEditDraft: [project.proposedLeadId, project.workstreamLeadId, project.productManagerId].includes(principal.user.id) && project.workflowStage === 'architectureDiscovery', leadIsInitiator: project.proposedLeadId === project.initiatorId };
+    origin: project.origin, portfolioLeadId: project.proposedLeadId, strategyProjectId: project.strategyProjectId, submittedAt: project.submittedAt, projectStatus: project.projectStatus, workflowStage: project.workflowStage, workstreamLeadId: project.workstreamLeadId, productManagerId: project.productManagerId, canConfirmLead, canReplaceLead, canAssignTeam, canEditDraft: [project.proposedLeadId, project.workstreamLeadId, project.productManagerId].includes(principal.user.id) && project.workflowStage === 'architectureDiscovery', leadIsInitiator: project.proposedLeadId === project.initiatorId };
 }
 function trace(response: Response, br: string, jira: string) {
   response.set('Cache-Control', 'no-store');
@@ -74,6 +74,12 @@ export class GateProjectsController {
   async saveApprovalDraft(@CurrentPrincipal() principal: Principal, @ZodParam('id', GateProjectIdSchema) id: string, @ZodBody(ApprovalWrite) body: ApprovalWrite, @Res({ passthrough: true }) res: Response) {
     trace(res, 'BR-061', 'COC-2686, COC-2687');
     return this.projects.saveApprovalDraft(principal, id, body);
+  }
+
+  @Get(':id/reference')
+  @Authenticated('Read synthetic reference data; architecture is read-only')
+  async reference(@CurrentPrincipal() principal: Principal,@ZodParam('id',GateProjectIdSchema) id:string,@Res({passthrough:true}) res:Response){
+    trace(res,'BR-061','COC-2686, COC-2695');return this.projects.reference(principal,id);
   }
 
   @Get(':id/history')

@@ -4,7 +4,7 @@ export const GateProjectSchema = z.object({
   id: z.string().regex(/^(TECH|PRJ)-\d{4}-\d{6}$/), title: z.string(), overview: z.string(),
   portfolio: z.string(), origin: z.enum(['New Initiative', 'Strategy Plan Y2027']), strategyProjectId: z.string().nullable().optional(), submittedAt: z.iso.datetime(),
   projectStatus: z.enum(['Initiation & Planning','Execution','Closure','Completed']), workflowStage: z.enum(['portfolioLead','projectTeam','architectureDiscovery','projectApproval','financialChargeCode']),
-  workstreamLeadId: z.uuid().nullable(), productManagerId: z.uuid().nullable(),
+  portfolioLeadId: z.uuid().optional(), workstreamLeadId: z.uuid().nullable(), productManagerId: z.uuid().nullable(),
   canConfirmLead: z.boolean().optional(), canReplaceLead: z.boolean().optional(), canAssignTeam: z.boolean().optional(), canEditDraft: z.boolean().optional(), canWorkflowAct: z.boolean().optional(), leadIsInitiator: z.boolean().optional(),
 })
 export const GateProjectsSchema = z.object({ items: z.array(GateProjectSchema) })

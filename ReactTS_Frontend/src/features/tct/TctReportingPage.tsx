@@ -14,6 +14,7 @@ import { useTctReportingContext } from './reporting-context'
 import { TctNarrativeEditor, TctNarrativeView } from './TctNarrative'
 import { TctUploadPanel } from './TctUploadPanel'
 import { TctWorkflowPanel } from './TctWorkflowPanel'
+import { TctSummaryPreview } from './TctSummaryControls'
 import { TctSyntheticKpi } from './TctSyntheticKpi'
 
 const PATH = '/api/v1/dev/tct/commentary'
@@ -42,6 +43,7 @@ function Dashboard({ options, userId }: { options: ReportingOptions; userId: str
     const item = options.layout.find(item => item.section === section)!
     return <section key={section} className="flex min-w-0 flex-col gap-3">
       <h2 className="heading-3">{item.title}</h2>
+      {(section==='3/5'||section==='4/5')&&<TctSummaryPreview context={context} userId={userId} section={section}/>}
       {section === '1/5' && <><TctUploadPanel key={JSON.stringify(context)} context={context} userId={userId} disabled={!!editing}/><TctWorkflowPanel key={'workflow'+JSON.stringify(context)} context={context} userId={userId} disabled={!!editing}/></>}
       {trace && <div className="flex flex-wrap gap-2"><Tag className={BR_CHANGE_CLASS}>BR-074</Tag><Tag className={BR_CHANGE_CLASS}>COC-2809</Tag>{section === '2/5' && <><Tag className={BR_CHANGE_CLASS}>BR-052</Tag><Tag className={BR_CHANGE_CLASS}>COC-2602</Tag><Tag className={BR_CHANGE_CLASS}>COC-2604</Tag></>}{item.editable && <><Tag className={BR_CHANGE_CLASS}>BR-050</Tag><Tag className={BR_CHANGE_CLASS}>COC-2580</Tag></>}</div>}
       <div className={item.section === '1/5' ? 'grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4' : item.section === '2/5' ? 'grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5' : 'grid grid-cols-1 gap-2 sm:grid-cols-2'}>

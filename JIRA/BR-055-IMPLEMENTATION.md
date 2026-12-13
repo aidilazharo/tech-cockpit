@@ -24,6 +24,10 @@
 - UI: `/dev/br/tct/BR-055/readiness`; API: `GET /api/v1/dev/traceability/BR-055/readiness`.
 - COC-2623, COC-2626 and COC-2627 link to this partial implementation. No PMO integration, generated summary, persisted update or completion claim. Other tasks remain pending.
 
+## WIP integration increment
+
+- COC-2627/2628: default-disabled synthetic deterministic summaries generated only from imported mapped facts, independent 3/5 and 4/5 drafts, source references and section-specific previews. Not a live AI integration; no approved commentary is overwritten. Formal verification deferred.
+
 ## Completion status
 
 | Metric | Count |

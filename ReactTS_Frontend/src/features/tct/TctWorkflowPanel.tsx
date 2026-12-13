@@ -3,6 +3,7 @@ import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {Button,Dropdown,PageMessage,TextField,Textarea} from '../../components/qi'
 import {api} from '../../lib/api'
 import {CATEGORIES,validateCategory,WorkflowError,type Command,type Snapshot,type Issue} from '../../../../NestJS_Backend/src/modules/tct/reporting-workflow'
+import { TctSummaryControls } from './TctSummaryControls'
 import { TctPmoPanel } from './TctPmoPanel'
 import { TctThresholdPanel } from './TctThresholdPanel'
 import type {Context} from './tct-reporting.schemas'
@@ -40,6 +41,7 @@ export function TctWorkflowPanel({context,userId,disabled}:{context:Context;user
  {save.isError&&<PageMessage variant="error" title="Reporting update rejected">{save.error.message}</PageMessage>}{data.isError&&<PageMessage variant="error" title="Reporting data unavailable"/>}
  {data.data&&<TctThresholdPanel snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}
  {data.data&&<TctPmoPanel snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}
+ {data.data&&<TctSummaryControls snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}
  <h4 className="font-semibold">{category} — synthetic values (bar length = absolute magnitude)</h4>{records.map((row,i)=><div key={i} className="flex flex-col gap-1 text-sm"><div className="flex justify-between"><span>{row.label}</span><strong>{row.value}</strong></div><div className="h-2 bg-surface-default rounded"><div className="h-2 rounded bg-current" style={{width:(Math.abs(row.value)/max*100)+'%'}}/></div><span className="text-text-subdued">{row.source} · {row.recordedAt} · {row.actor}</span></div>)}
  </section>
 }

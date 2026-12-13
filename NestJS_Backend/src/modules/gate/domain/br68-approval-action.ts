@@ -1,0 +1,4 @@
+/** BR-068 / COC-2744, COC-2746, COC-2747, COC-2752, COC-2753. Guard active assigned approver actions against mismatched project/version, invalid step, and duplicate decisions.
+ * Pure policy; trusted server facts only. Not a live integration or authorization layer.
+ */
+export function approvalActionAllowed(current: {locked:boolean;pending:boolean;actor:string;project:string;version:string;step:string;eaApproved:boolean}, action: {actor:string;project:string;version:string;step:string;decision:string}){return current.locked&&current.pending&&!!current.actor&&!!current.project&&!!current.version&&current.actor===action.actor&&current.project===action.project&&current.version===action.version&&current.step===action.step&&(current.step==='EA'||(current.step==='EXCO'&&current.eaApproved))&&['Approve Package','Return for Amendments'].includes(action.decision);}

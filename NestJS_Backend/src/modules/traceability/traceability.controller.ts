@@ -20,8 +20,22 @@ const BR57_PREVIEW = {
   label: 'Project eligibility (policy preview)',
 };
 
+// Explicit partial implementation evidence; these links do not assert Jira completion.
+const GATE_PROJECTS = { uiPath: '/dev/gate/projects', apiPath: '/api/v1/dev/gate/projects', label: 'My Projects / Project Submission (partial development workflow)' };
+const TCT_REPORTING = { uiPath: '/dev/tct/tech-to-enterprise', apiPath: '/api/v1/dev/tct/commentary/options', label: 'Tech-to-Enterprise View (partial development reporting)' };
+const BUSINESS_LINKS: Record<string, { jiraIds: string[]; destination: typeof GATE_PROJECTS; source: string }> = {
+  'BR-058': { jiraIds: ['COC-2658', 'COC-2660'], destination: GATE_PROJECTS, source: 'NestJS_Backend/src/modules/gate/gate-projects.controller.ts' },
+  'BR-059': { jiraIds: ['COC-2666', 'COC-2669'], destination: GATE_PROJECTS, source: 'NestJS_Backend/src/modules/gate/gate-projects.controller.ts' },
+  'BR-050': { jiraIds: ['COC-2579', 'COC-2580', 'COC-2582'], destination: TCT_REPORTING, source: 'NestJS_Backend/src/modules/tct/tct-commentary.controller.ts' },
+  'BR-053': { jiraIds: ['COC-2610'], destination: TCT_REPORTING, source: 'NestJS_Backend/src/modules/tct/tct-commentary.controller.ts' },
+  'BR-074': { jiraIds: ['COC-2809'], destination: TCT_REPORTING, source: 'NestJS_Backend/src/modules/tct/tct-commentary.controller.ts' },
+  'BR-077': { jiraIds: ['COC-2845'], destination: TCT_REPORTING, source: 'NestJS_Backend/src/modules/tct/tct-commentary.controller.ts' },
+};
+
 function implementationLinks(entry: BrTraceEntry) {
   return entry.taskIds.map(jiraId => {
+    const business = BUSINESS_LINKS[entry.brId];
+    if (business?.jiraIds.includes(jiraId)) return { jiraId, status: 'partial-business-implementation', sourcePath: business.source, preview: business.destination };
     const implemented = entry.domainJiraIds.includes(jiraId);
     return {
       jiraId,
@@ -63,8 +77,9 @@ export class TraceabilityController {
     res.set('X-BR-ID', entry.brId);
     res.set('X-JIRA-IDs', entry.domainJiraIds.join(', '));
     res.set('X-Traceability-Status', 'domain-policy-reference-only');
-    return { ...entry, implementationLinks: implementationLinks(entry),
-      preview: entry.brId === 'BR-055' ? BR55_PREVIEW : entry.brId === 'BR-057' ? BR57_PREVIEW : null };
+    const business = BUSINESS_LINKS[entry.brId];
+    return { ...entry, implementationStatus: business ? 'partial-business-implementation' : entry.implementationStatus, implementationLinks: implementationLinks(entry),
+      preview: business ? business.destination : entry.brId === 'BR-055' ? BR55_PREVIEW : entry.brId === 'BR-057' ? BR57_PREVIEW : null };
   }
 
   @Get('BR-057/eligibility')

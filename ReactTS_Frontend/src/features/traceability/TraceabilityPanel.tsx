@@ -14,7 +14,7 @@ interface Preview {
 
 interface ImplementationLink {
   jiraId: string
-  status: 'domain-policy-only' | 'pending'
+  status: 'domain-policy-only' | 'pending' | 'partial-business-implementation'
   sourcePath: string | null
   preview: Preview | null
 }
@@ -95,7 +95,7 @@ export function TraceabilityPanel({ module, initialBr = 'BR-057' }: { module?: B
               </div>
               {entry.preview && <Link className={LINK_CLASS} to={entry.preview.uiPath}>{entry.preview.label}</Link>}
               <h3 className={"font-semibold " + BR_CHANGE_CLASS}>{entry.title}</h3>
-              <p className="text-sm">Domain policy only · Business integration pending · {entry.verifiedComplete} of {entry.taskIds.length} verified complete</p>
+              <p className="text-sm">{entry.implementationStatus === 'partial-business-implementation' ? 'Partial development business workflow · Acceptance pending' : 'Domain policy only · Business integration pending'} · {entry.verifiedComplete} of {entry.taskIds.length} verified complete</p>
               {traceEnabled && <>
               <div className="flex flex-col gap-1">
                 <h4 className={"text-sm font-semibold " + BR_CHANGE_CLASS}>Domain implementation references</h4>
@@ -112,7 +112,8 @@ export function TraceabilityPanel({ module, initialBr = 'BR-057' }: { module?: B
                     return (
                       <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-divider-default pb-2">
                         <ImplementationId entry={entry} id={id} />
-                        {target.preview && <a className={LINK_CLASS} href={target.preview.apiPath} target="_blank" rel="noreferrer">Run API (GET)</a>}
+                        {target.status === 'partial-business-implementation' && <span className="text-sm text-text-subdued">Partial development implementation</span>}
+                        {target.preview && <a className={LINK_CLASS} href={target.preview.apiPath} target="_blank" rel="noreferrer">{target.status === 'partial-business-implementation' ? 'Read API (GET)' : 'Run API (GET)'}</a>}
                         {!target.preview && <span className="text-sm text-text-subdued">No integrated UI/API</span>}
                         {traceEnabled && <span className="break-all text-sm text-text-subdued">Requirements: <code>JIRA/{id.toLowerCase()}.md</code></span>}
                       </li>

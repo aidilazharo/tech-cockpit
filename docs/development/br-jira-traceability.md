@@ -67,3 +67,7 @@ It invokes evaluateMvp1aEligibility on a supplied decimal amount, not a
 persisted project or live approval. Other 33 BRs have policy references
 only. The previews are not completed end-to-end business functionality.
 No acceptance or Jira completion status is changed.
+
+## Partial persisted business features
+
+BR-058/059 now link their implemented initiation/list tasks to /dev/gate/projects. BR-050/053/074/077 link their implemented commentary/layout/filter tasks to /dev/tct/tech-to-enterprise. The detail inventory labels these links partial-business-implementation; the original static policy catalogue, completion counts and not-yet-integrated tasks remain unchanged. GET links only read data/options. Writes must use the actual page and authenticated API. No Jira issue is marked complete. The earlier 'other 33 BRs policy only' snapshot above predates these two partial workflows.

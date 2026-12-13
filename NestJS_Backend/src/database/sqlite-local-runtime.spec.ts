@@ -61,6 +61,12 @@ describe('Local SQLite runtime', () => {
           .expect('X-BR-ID', 'BR-057').expect('X-JIRA-IDs', 'COC-2646').expect(200);
         expect(result.body.eligibility).toBe(expected);
       }
+      const partialTrace = await request(server).get('/api/v1/dev/traceability/BR-059').set('Host', 'localhost:5173').set('Cookie', cookies).expect(200);
+      expect(partialTrace.body.implementationStatus).toBe('partial-business-implementation');
+      expect(partialTrace.body.verifiedComplete).toBe(0);
+      expect(partialTrace.body.implementationLinks.find((item: { jiraId: string }) => item.jiraId === 'COC-2669')).toMatchObject({ status: 'partial-business-implementation', preview: { uiPath: '/dev/gate/projects' } });
+      const tctTrace = await request(server).get('/api/v1/dev/traceability/BR-050').set('Host', 'localhost:5173').set('Cookie', cookies).expect(200);
+      expect(tctTrace.body.implementationLinks.find((item: { jiraId: string }) => item.jiraId === 'COC-2580')).toMatchObject({ status: 'partial-business-implementation', preview: { uiPath: '/dev/tct/tech-to-enterprise' } });
       const projectPath = '/api/v1/dev/gate/projects';
       const payload = { title: 'Synthetic request', overview: 'Development data only', portfolio: 'Technology', origin: 'New Initiative' };
       await request(server).get(projectPath).set('Host', 'localhost:5173').expect(401);

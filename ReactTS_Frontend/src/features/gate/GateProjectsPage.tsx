@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { GateHistory } from './GateHistory'
 import { GateWorkflowPanel } from './GateWorkflowPanel'
 import { GateDraftWorkspace } from './GateDraftWorkspace'
 import { InitiationRecord } from './gate-draft.schemas'
@@ -127,7 +128,7 @@ function ProjectReference({ project }: { project: GateProject }) {
         <Dropdown label="Replacement Portfolio Lead" required value={replacement} options={(candidates.data?.items ?? []).filter(user => user.name.toLowerCase().includes(staffSearch.toLowerCase())).map(user => ({ value: user.id, label: user.name }))} onValueChange={setReplacement} disabled={!candidates.isSuccess || replaceLead.isPending} />
         {candidates.isError && <PageMessage variant="error" title="Unable to load replacement candidates" />}
         {candidates.isSuccess && candidates.data.items.length === 0 && <PageMessage variant="warning" title="No other authorized synthetic staff available in this environment" />}
-        <PageMessage variant="informative" title="Synthetic assignment only. Email notifications are not enabled; the replacement must sign in separately." />
+        <PageMessage variant="informative" title={import.meta.env.MODE==='offline'?'Browser simulation: the selected fixture lead is assigned, but the same development session acts on the project. No email is sent.':'Synthetic assignment only. Email notifications are not enabled; the replacement must sign in separately.'} />
         <Button loading={replaceLead.isPending} disabled={!replacement || !candidates.isSuccess || confirm.isPending} onClick={() => replaceLead.mutate()}>Assign Portfolio Lead</Button>
         {replaceLead.isError && <PageMessage variant="error" title="Replacement assignment failed" />}
       </>}
@@ -136,6 +137,7 @@ function ProjectReference({ project }: { project: GateProject }) {
     {!isReference && project.workflowStage === 'projectTeam' && !canAssign && <PageMessage variant="informative" title="Awaiting team assignment by the assigned Portfolio Lead" />}
     {!isReference && project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" />{draftOpen ? <GateDraftWorkspace project={project} /> : <><h3 className="heading-4">Architecture Discovery Workshop</h3><PageMessage variant="informative" title="Architecture details are read-only and await an authorized TRM source. Draft preparation can progress in parallel." /><Button onClick={()=>setDraftOpen(true)}>Start Draft Preparation</Button></>}</>}
     {currentStage >= 3 && <GateWorkflowPanel project={project} />}
+    <GateHistory projectId={project.id} />
   </section>
 }
 

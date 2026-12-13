@@ -76,6 +76,12 @@ export class GateProjectsController {
     return this.projects.saveApprovalDraft(principal, id, body);
   }
 
+  @Get(':id/history')
+  @Authenticated('Read permitted project lifecycle events without delivery diagnostics')
+  async history(@CurrentPrincipal() principal: Principal,@ZodParam('id',GateProjectIdSchema) id:string,@Res({passthrough:true}) res:Response){
+    trace(res,'BR-073','COC-2798, COC-2799');return this.projects.history(principal,id);
+  }
+
   @Get(':id/workflow')
   @Authenticated('Read permitted synthetic workflow and locked versions')
   async workflow(@CurrentPrincipal() principal: Principal,@ZodParam('id',GateProjectIdSchema) id:string,@Res({passthrough:true}) res:Response){

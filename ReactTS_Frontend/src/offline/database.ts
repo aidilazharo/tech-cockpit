@@ -1,6 +1,7 @@
 import { WorkflowAction,WorkflowState,WorkflowError,transition,stageFor,malaysiaDate,actionsForStep } from '../features/gate/gate-workflow'
 import { ApprovalWrite, InitiationWrite } from '../features/gate/gate-draft.schemas'
 import type { Me } from '../auth/auth-store'
+import { GateSubmissionSchema, PORTFOLIOS, nextGateProjectId } from '../../../NestJS_Backend/src/modules/gate/gate-project.schemas'
 import { GateProjectSchema } from '../features/gate/gate-project.schemas'
 import { BR_CATALOGUE } from '../../../NestJS_Backend/src/modules/traceability/br-catalogue'
 import { reportingOptions, CommentaryInputSchema, validContext } from './reporting-schema'
@@ -15,12 +16,16 @@ interface Sqlite { run(sql: string, values?: Value[]): void; prepare(sql: string
 interface Engine { Database: new (bytes?: Uint8Array) => Sqlite }
 type Loader = (config: { locateFile: (name: string) => string }) => Promise<Engine>
 const ADMIN = '00000000-0000-4000-8000-000000000001'
-const STAFF = [{ id: ADMIN, name: 'Development Administrator' }, { id: '00000000-0000-4000-8000-000000000002', name: 'Synthetic Workstream Lead' }, { id: '00000000-0000-4000-8000-000000000003', name: 'Synthetic Product Manager' }]
+const DEMO_LEAD='00000000-0000-4000-8000-000000000004'
+const STAFF = [{id:DEMO_LEAD,name:'Synthetic Portfolio Lead'}, { id: ADMIN, name: 'Development Administrator' }, { id: '00000000-0000-4000-8000-000000000002', name: 'Synthetic Workstream Lead' }, { id: '00000000-0000-4000-8000-000000000003', name: 'Synthetic Product Manager' }]
 export const syntheticMe: Me = { user: { id: ADMIN, username: 'sqlite-dev-admin', email: 'development@example.invalid', firstName: 'Development', lastName: 'Administrator', isExternal: false }, roles: ['offline-synthetic'], permissions: [], isSystemAdmin: true, authMethod: 'session', session: null }
 const GATE = '/api/v1/dev/gate/projects'
 const TCT = '/api/v1/dev/tct/commentary'
 const TRACE = '/api/v1/dev/traceability'
-const submission = z.strictObject({ title: z.string().trim().min(1).max(200), overview: z.string().trim().min(1).max(10000), portfolio: z.literal('Technology'), origin: z.literal('New Initiative') })
+const submission=GateSubmissionSchema
+// Public browser fixtures are invented and explicitly synthetic, never actual Strategy Plan data.
+const demoOptions=PORTFOLIOS.map((portfolio,i)=>({portfolio,available:true,leadName:portfolio==='Technology'?null:'Synthetic Portfolio Lead',leadEmail:portfolio==='Technology'?null:'portfolio-lead@example.invalid',initiatives:[{id:'demo-y2027-'+(i+1),title:'Synthetic Y2027 initiative — '+portfolio}]}))
+const leadId=(p:Record<string,Value>)=>String(p.proposedLeadId??ADMIN)
 const team = z.strictObject({ workstreamLeadId: z.uuid(), productManagerId: z.uuid() })
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'X-Traceability-Status': 'offline-synthetic' } })
 const error = (status: number, title: string) => response({ title }, status)
@@ -29,8 +34,18 @@ function rows(db: Sqlite, sql: string, values: Value[] = []) {
   try { statement.bind(values); const result: Record<string, Value>[] = []; while (statement.step()) result.push(statement.getAsObject()); return result } finally { statement.free() }
 }
 function schema(db: Sqlite) {
+  db.run('CREATE TABLE IF NOT EXISTS gate_event(id INTEGER PRIMARY KEY, projectId TEXT NOT NULL, action TEXT NOT NULL, actorId TEXT NOT NULL, occurredAt TEXT NOT NULL)')
   db.run('CREATE TABLE IF NOT EXISTS gate_draft(id TEXT PRIMARY KEY, payload TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL); CREATE TABLE IF NOT EXISTS gate_draft_audit(id INTEGER PRIMARY KEY, draftId TEXT NOT NULL, actorId TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL)')
   db.run('CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, title TEXT NOT NULL, overview TEXT NOT NULL, portfolio TEXT NOT NULL, origin TEXT NOT NULL, submittedAt TEXT NOT NULL, projectStatus TEXT NOT NULL, workflowStage TEXT NOT NULL, workstreamLeadId TEXT, productManagerId TEXT); CREATE TABLE IF NOT EXISTS commentary(year TEXT NOT NULL, month TEXT NOT NULL, fn TEXT NOT NULL, section TEXT NOT NULL, card TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL, PRIMARY KEY(year,month,fn,section,card))')
+  const cols=rows(db,'PRAGMA table_info(projects)')
+  if(!cols.some(c=>c.name==='proposedLeadId'))db.run("ALTER TABLE projects ADD COLUMN proposedLeadId TEXT NOT NULL DEFAULT '00000000-0000-4000-8000-000000000001'")
+  if(!cols.some(c=>c.name==='strategyProjectId'))db.run('ALTER TABLE projects ADD COLUMN strategyProjectId TEXT NULL')
+}
+function recordEvent(db:Sqlite,id:string,action:string){db.run('INSERT INTO gate_event(projectId,action,actorId,occurredAt) VALUES(?,?,?,?)',[id,action,ADMIN,new Date().toISOString()])}
+function workflowRecord(db:Sqlite,id:string){const row=rows(db,'SELECT payload FROM gate_draft WHERE id=?',['workflow:'+id])[0];return row?WorkflowState.parse(JSON.parse(String(row.payload))):null}
+function projectView(db:Sqlite,p:Record<string,Value>){
+ const stage=p.workflowStage,ready=['architectureDiscovery','projectApproval','financialChargeCode'].includes(String(stage))
+ return GateProjectSchema.parse({...p,canConfirmLead:stage==='portfolioLead',canReplaceLead:stage==='portfolioLead'&&p.portfolio==='Technology',canAssignTeam:stage==='projectTeam',canEditDraft:stage==='architectureDiscovery',leadIsInitiator:leadId(p)===ADMIN,canWorkflowAct:ready&&actionsForStep(workflowRecord(db,String(p.id))?.step??'Draft').length>0})
 }
 function draftRequest(db: Sqlite, key: string, method: string, body: unknown, approval: boolean): Response {
   const current = rows(db, 'SELECT payload,revision,updatedAt FROM gate_draft WHERE id=?', [key])[0]
@@ -41,6 +56,7 @@ function draftRequest(db: Sqlite, key: string, method: string, body: unknown, ap
   const revision = input.revision + 1, updatedAt = new Date().toISOString()
   db.run('INSERT INTO gate_draft VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updatedAt=excluded.updatedAt', [key, JSON.stringify(input.data), revision, updatedAt])
   db.run('INSERT INTO gate_draft_audit(draftId,actorId,revision,updatedAt) VALUES(?,?,?,?)', [key, ADMIN, revision, updatedAt])
+  if(approval)recordEvent(db,key.slice('approval:'.length),'gate.approval.draft.saved')
   return response({ data: input.data, revision, updatedAt })
 }
 function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
@@ -50,29 +66,31 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
   if (p === '/api/v1/me' && method === 'GET') return response(syntheticMe)
   if (p === GATE + '/initiation-draft') return draftRequest(db, 'initiation:' + ADMIN, method, body, false)
-  if (p === GATE + '/options' && method === 'GET') return response({ portfolios: ['Agency Distribution','Partnership Distribution','Corporate Solution','Health and Claims','Marketing','Operations','Technology','Risk and Compliance','Finance and Actuarial'].map(portfolio => ({ portfolio, available: portfolio === 'Technology', leadName: null, leadEmail: null, initiatives: [] })) })
-  if (p === GATE && method === 'GET') return response({ items: rows(db, 'SELECT * FROM projects ORDER BY submittedAt DESC,id DESC LIMIT 100') })
+  if (p === GATE + '/options' && method === 'GET') return response({portfolios:demoOptions})
+  if (p === GATE && method === 'GET') return response({items:rows(db,'SELECT * FROM projects ORDER BY submittedAt DESC,id DESC LIMIT 100').map(p=>projectView(db,p))})
   if (p === GATE && method === 'POST') {
     const input = submission.parse(body)
     const year = new Intl.DateTimeFormat('en', {year:'numeric',timeZone:'Asia/Kuala_Lumpur'}).format(new Date())
-    const last = rows(db, 'SELECT id FROM projects WHERE id LIKE ? ORDER BY id DESC LIMIT 1', ['TECH-' + year + '-%'])[0]
-    const seq = last ? Number(String(last.id).split('-')[2]) + 1 : 1
-    if (seq > 999999) return error(409, 'Project sequence exhausted')
-    const project = GateProjectSchema.parse({ id: 'TECH-' + year + '-' + String(seq).padStart(6,'0'), ...input, submittedAt: new Date().toISOString(), projectStatus: 'Initiation & Planning', workflowStage:'portfolioLead', workstreamLeadId:null, productManagerId:null })
-    db.run('INSERT INTO projects VALUES(?,?,?,?,?,?,?,?,?,?)', [project.id,project.title,project.overview,project.portfolio,project.origin,project.submittedAt,project.projectStatus,project.workflowStage,null,null])
+    if(input.origin==='Strategy Plan Y2027'&&!demoOptions.find(x=>x.portfolio===input.portfolio)?.initiatives.some(x=>x.id===input.strategyProjectId))return error(400,'Strategy project not eligible for selected synthetic portfolio')
+    const prefix=input.portfolio==='Technology'?'TECH-':'PRJ-'
+    const existing=rows(db,'SELECT id FROM projects WHERE id LIKE ?',[prefix+year+'-%']).map(r=>String(r.id))
+    const id=nextGateProjectId(input.portfolio,Number(year),existing),at=new Date().toISOString()
+    db.run('INSERT INTO projects(id,title,overview,portfolio,origin,submittedAt,projectStatus,workflowStage,workstreamLeadId,productManagerId,proposedLeadId,strategyProjectId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[id,input.title,input.overview,input.portfolio,input.origin,at,'Initiation & Planning','portfolioLead',null,null,input.portfolio==='Technology'?ADMIN:DEMO_LEAD,input.strategyProjectId??null])
+    recordEvent(db,id,'gate.project.submitted')
     db.run('DELETE FROM gate_draft WHERE id=?', ['initiation:' + ADMIN])
-    return response(project,201)
+    return response(projectView(db,rows(db,'SELECT * FROM projects WHERE id=?',[id])[0]),201)
   }
   if (p.startsWith(GATE + '/')) {
     const [id,action,extra] = p.slice(GATE.length+1).split('/')
     if (extra !== undefined) return error(501,'Feature not available')
     const project = rows(db,'SELECT * FROM projects WHERE id=?',[id])[0]
     if (!project) return error(404,'Project not found')
-    if (!action && method === 'GET') return response(project)
+    if (!action && method === 'GET') return response(projectView(db,project))
+    if(action==='history'&&method==='GET')return response({items:rows(db,'SELECT action,actorId,occurredAt FROM gate_event WHERE projectId=? ORDER BY id',[id])})
     if(action==='workflow'){
       const key='workflow:'+id,row=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',[key])[0]
       const prior=row?WorkflowState.parse(JSON.parse(String(row.payload))):null
-      if(method==='GET')return response({state:prior,canSimulate:true,allowedActions:actionsForStep(prior?.step??'Draft')})
+      if(method==='GET')return response({state:prior,canSimulate:true,allowedActions:['architectureDiscovery','projectApproval','financialChargeCode'].includes(String(project.workflowStage))?actionsForStep(prior?.step??'Draft'):[]})
       if(method!=='POST')return error(405,'Method not supported')
       if(project.workflowStage!==(prior?stageFor(prior):'architectureDiscovery'))return error(409,'Complete required stages first')
       const draft=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',['approval:'+id])[0]
@@ -83,22 +101,31 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
       db.run('INSERT INTO gate_draft VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updatedAt=excluded.updatedAt',[key,JSON.stringify(next),next.revision,at])
       db.run('UPDATE projects SET workflowStage=?,projectStatus=? WHERE id=?',[stageFor(next),next.step==='Execution'?'Execution':'Initiation & Planning',id])
       db.run('INSERT INTO gate_draft_audit(draftId,actorId,revision,updatedAt) VALUES(?,?,?,?)',[key,ADMIN,next.revision,at])
+      recordEvent(db,id,'gate.synthetic.'+WorkflowAction.parse(body).action)
       return response({state:next,canSimulate:true,allowedActions:actionsForStep(next.step)})
     }
     if (action === 'draft') return project.workflowStage === 'architectureDiscovery' ? draftRequest(db, 'approval:' + id, method, body, true) : error(409, 'Complete team assignment first')
-    // Browser edition has one synthetic session; never impersonate a replacement lead.
-    if (action === 'replacement-candidates' && method === 'GET' && project.workflowStage === 'portfolioLead') return response({ items: [] })
-    if (action === 'confirm-lead' && method === 'POST') {
+    // Explicit single-session simulation: assigned role is a fixture, actor remains ADMIN.
+    if(action==='replacement-candidates'&&method==='GET'&&project.workflowStage==='portfolioLead'&&project.portfolio==='Technology')return response({items:STAFF.filter(x=>x.id!==ADMIN)})
+    if(action==='replace-lead'&&method==='POST'){
+      if(project.workflowStage!=='portfolioLead'||project.portfolio!=='Technology')return error(409,'Replacement is not pending')
+      const input=z.strictObject({leadId:z.uuid()}).parse(body)
+      if(input.leadId===ADMIN||!STAFF.some(x=>x.id===input.leadId))return error(400,'Select another synthetic lead')
+      db.run("UPDATE projects SET proposedLeadId=?,workflowStage='projectTeam' WHERE id=?",[input.leadId,id])
+      recordEvent(db,id,'gate.lead.replaced')
+    } else if (action === 'confirm-lead' && method === 'POST') {
       if (project.workflowStage !== 'portfolioLead') return error(409,'Lead assignment is not pending')
       db.run("UPDATE projects SET workflowStage='projectTeam' WHERE id=?",[id])
+      recordEvent(db,id,'gate.lead.confirmed')
     } else if (action === 'staff' && method === 'GET' && project.workflowStage === 'projectTeam') return response({items:STAFF})
     else if (action === 'team' && method === 'POST') {
       if (project.workflowStage !== 'projectTeam') return error(409,'Team assignment is not pending')
       const input = team.parse(body)
-      if (!teamAssignmentReady(ADMIN,input.workstreamLeadId,input.productManagerId,STAFF.map(s=>s.id),true,ADMIN,false)) return error(400,'Invalid synthetic team')
+      if (!teamAssignmentReady(leadId(project),input.workstreamLeadId,input.productManagerId,STAFF.map(s=>s.id),project.portfolio==='Technology',ADMIN,false)) return error(400,'Invalid synthetic team')
       db.run("UPDATE projects SET workflowStage='architectureDiscovery', workstreamLeadId=?, productManagerId=? WHERE id=?",[input.workstreamLeadId,input.productManagerId,id])
+      recordEvent(db,id,'gate.team.assigned')
     } else return error(501,'Feature not available')
-    return response(rows(db,'SELECT * FROM projects WHERE id=?',[id])[0])
+    return response(projectView(db,rows(db,'SELECT * FROM projects WHERE id=?',[id])[0]))
   }
   if (p === TCT + '/options' && method === 'GET') return response(reportingOptions())
   if (p === TCT && (method === 'GET' || method === 'PUT')) {

@@ -229,6 +229,13 @@ export class GateProjectsService {
       [project.proposedLeadId, project.workstreamLeadId, project.productManagerId].includes(principal.user.id);
   }
 
+  async history(principal: Principal,id:string) {
+    await this.get(principal,id);
+    const rows=await this.em.fork().find(AuditLog,{resourceId:id,resourceType:{$in:['gate-project','gate-draft']},action:{$like:'gate.%'}},{orderBy:{occurredAt:'asc',id:'asc'},limit:1000});
+    // No delivery diagnostics, recipient addresses, IP, session or request metadata in ordinary views.
+    return {items:rows.map(row=>({action:row.action,actorId:row.actorUserId,occurredAt:row.occurredAt.toISOString()}))};
+  }
+
   async workflow(principal: Principal, id: string) {
     const project = await this.get(principal,id);
     const state=await this.workflowState(this.em.fork(),id),canSimulate=this.canSimulate(principal,project);

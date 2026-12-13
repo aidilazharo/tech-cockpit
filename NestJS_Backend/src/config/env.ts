@@ -118,6 +118,15 @@ const refinedEnvSchema = envSchema.superRefine((env, ctx) => {
     ctx.addIssue({ code: 'custom', path: ['STORAGE_AZURE_ACCOUNT_URL'], message: 'is required when STORAGE_DRIVER is azure-blob' });
   }
   if (env.NODE_ENV === 'production') {
+    if (!env.DB_SSL) {
+      ctx.addIssue({ code: 'custom', path: ['DB_SSL'], message: 'must be true in production' });
+    }
+    if (env.FRONTEND_ORIGINS.length === 0 || env.FRONTEND_ORIGINS.some((value) => !isHttps(value) || !origin.safeParse(value).success)) {
+      ctx.addIssue({ code: 'custom', path: ['FRONTEND_ORIGINS'], message: 'must contain only explicit HTTPS origins in production' });
+    }
+    if (!env.FRONTEND_ORIGINS.includes(env.APP_BASE_URL)) {
+      ctx.addIssue({ code: 'custom', path: ['FRONTEND_ORIGINS'], message: 'must include APP_BASE_URL in production' });
+    }
     // Uploads must be scanned for malware before anyone downloads them: only Azure Blob Storage (with Defender) is.
     if (env.STORAGE_DRIVER !== 'azure-blob') {
       ctx.addIssue({ code: 'custom', path: ['STORAGE_DRIVER'], message: 'must be azure-blob in production' });

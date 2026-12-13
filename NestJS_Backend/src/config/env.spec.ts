@@ -203,6 +203,8 @@ describe('parseEnv: SAML and sessions', () => {
     expect(
       parseEnv({
         ...production,
+        DB_SSL: 'true',
+        FRONTEND_ORIGINS: 'https://techcockpit.example.com',
         API_BASE_URL: 'https://techcockpit-api.example.com',
         APP_BASE_URL: 'https://techcockpit.example.com',
         SAML_IDP_METADATA_URL: 'https://example.okta.com/metadata',
@@ -211,6 +213,42 @@ describe('parseEnv: SAML and sessions', () => {
       }).NODE_ENV,
     ).toBe('production');
   });
+  describe('production network configuration', () => {
+    const production = {
+      ...valid,
+      NODE_ENV: 'production',
+      DB_SSL: 'true',
+      API_BASE_URL: 'https://api.example.com',
+      APP_BASE_URL: 'https://app.example.com',
+      FRONTEND_ORIGINS: 'https://app.example.com',
+      SAML_IDP_METADATA_URL: 'https://example.okta.com/metadata',
+      STORAGE_DRIVER: 'azure-blob',
+      STORAGE_AZURE_ACCOUNT_URL: 'https://techcockpit.blob.core.windows.net',
+    };
+
+    it('rejects unencrypted database connections', () => {
+      expect(() => parseEnv({ ...production, DB_SSL: 'false' })).toThrow(/DB_SSL: must be true in production/);
+    });
+
+    it.each(['', '*', 'http://app.example.com', 'https://app.example.com/path', 'https://app.example.com/'])(
+      'rejects unsafe or malformed frontend origins (%s)',
+      (origins) => {
+        expect(() => parseEnv({ ...production, FRONTEND_ORIGINS: origins })).toThrow(/FRONTEND_ORIGINS: must contain only explicit HTTPS origins/);
+      },
+    );
+
+    it('requires the application origin to be explicitly trusted', () => {
+      expect(() => parseEnv({ ...production, FRONTEND_ORIGINS: 'https://other.example.com' })).toThrow(/FRONTEND_ORIGINS: must include APP_BASE_URL/);
+    });
+
+    it('accepts explicit HTTPS origins including the application origin', () => {
+      expect(parseEnv({ ...production, FRONTEND_ORIGINS: 'https://app.example.com, https://other.example.com' }).FRONTEND_ORIGINS).toEqual([
+        'https://app.example.com',
+        'https://other.example.com',
+      ]);
+    });
+  });
+
 });
 
 describe('testSchemaFor', () => {

@@ -20,6 +20,16 @@ describe('TCT partial reporting workflow', () => {
     expect(api.callsTo('GET ' + PATH + '/options')).toHaveLength(0)
   })
 
+  it.each(['external', 'api-key'])('denies synthetic reporting to a %s principal before fetching options', async kind => {
+    const api = mockApi()
+    signInWith([], { username: 'sqlite-dev-admin', isExternal: kind === 'external' })
+    const me = useAuthStore.getState().me!
+    useAuthStore.setState({ me: { ...me, isSystemAdmin: true, authMethod: kind === 'api-key' ? 'api-key' : 'session' } })
+    renderRoute('/dev/tct/tech-to-enterprise')
+    await screen.findByRole('heading', { name: 'Access denied' })
+    expect(api.callsTo('GET ' + PATH + '/options')).toHaveLength(0)
+  })
+
   it('renders all fixed headings, cancels without a write, and saves selected commentary', async () => {
     const api = mockApi()
     signInWith([], { username: 'sqlite-dev-admin' })

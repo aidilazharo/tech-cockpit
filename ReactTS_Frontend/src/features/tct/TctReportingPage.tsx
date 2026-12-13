@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth/use-me'
 import { Button, Dialog, PageMessage, Tag, Textarea } from '../../components/qi'
 import { api } from '../../lib/api'
-import { BR_CHANGE_CLASS, canViewBrTracker } from '../traceability/br-change'
+import { syntheticReportingIdentityAllowed } from '../../../../NestJS_Backend/src/modules/tct/domain/synthetic-reporting-access'
+import { BR_CHANGE_CLASS } from '../traceability/br-change'
 import { useTraceStore } from '../traceability/trace-store'
 import { NoteSchema, NotesSchema, OptionsSchema, type Context, type ReportingOptions } from './tct-reporting.schemas'
 
@@ -71,7 +72,11 @@ function Dashboard({ options }: { options: ReportingOptions }) {
 }
 
 export function TctReportingPage() {
-  const authorized = canViewBrTracker(useMe())
+  const me = useMe()
+  const authorized = me !== null && syntheticReportingIdentityAllowed({
+    username: me.user.username, isExternal: me.user.isExternal,
+    isSystemAdmin: me.isSystemAdmin, authMethod: me.authMethod,
+  })
   const options = useQuery({ queryKey: ['tct', 'reporting-options'], queryFn: () => api(PATH + '/options', { schema: OptionsSchema }), enabled: authorized })
   if (!authorized) return <><h1 className="heading-1">Access denied</h1><PageMessage variant="warning" title="Development administrator required" /></>
   return <>

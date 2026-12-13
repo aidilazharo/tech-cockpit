@@ -4,6 +4,7 @@ import { SQLITE_DEV_USERNAME } from '../../database/sqlite-runtime.js';
 import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
+import { syntheticReportingIdentityAllowed, syntheticReportingActionAllowed, type SyntheticReportingAction } from './domain/synthetic-reporting-access.js';
 import { updateCommentary } from './domain/br50-commentary.js';
 import { isEditableCommentaryCard, isPerformanceCommentaryCard } from './tct-reporting-options.js';
 import { TctCommentary } from './tct-commentary.entity.js';
@@ -14,27 +15,31 @@ import { commentaryKey, validContext, reportingOptions, type CommentaryInput, ty
 export class TctCommentaryService {
   constructor(private readonly em: EntityManager) {}
 
-  private async authorize(principal: Principal) {
-    if (!principal.isSystemAdmin || principal.user.username !== SQLITE_DEV_USERNAME || principal.auth.method !== 'session') {
+  private async authorize(principal: Principal, action: SyntheticReportingAction) {
+    const identity = { username: principal.user.username, isExternal: principal.user.isExternal,
+      isSystemAdmin: principal.isSystemAdmin, authMethod: principal.auth.method };
+    if (!syntheticReportingIdentityAllowed(identity)) {
       throw new ForbiddenException('Synthetic development administrator session required');
     }
     const user = await this.em.fork().findOne(User, { id: principal.user.id, username: SQLITE_DEV_USERNAME, status: 'active', isExternal: false });
-    if (!user) throw new ForbiddenException('Active synthetic staff account required');
+    if (!syntheticReportingActionAllowed(identity, action, !!user)) {
+      throw new ForbiddenException('Active synthetic staff account and reporting permission required');
+    }
   }
 
   async options(principal: Principal) {
-    await this.authorize(principal);
+    await this.authorize(principal, 'read');
     return reportingOptions();
   }
 
   async list(principal: Principal, context: ReportingContext) {
-    await this.authorize(principal);
+    await this.authorize(principal, 'read');
     if (!validContext(context)) throw new BadRequestException('Unknown reporting context');
     return this.em.fork().find(TctCommentary, context);
   }
 
   async save(principal: Principal, input: CommentaryInput) {
-    await this.authorize(principal);
+    await this.authorize(principal, 'edit-narrative');
     const { year, month, function: fn, section, card, revision, text } = input;
     const context = { year, month, function: fn };
     if (!validContext(context)) throw new BadRequestException('Unknown reporting context');

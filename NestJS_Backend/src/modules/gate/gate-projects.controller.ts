@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Res } from '@nestjs/common';
+import { Controller, Get, Post, Put, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { ZodBody, ZodParam } from '../../common/zod/index.js';
@@ -6,6 +6,7 @@ import { AuditResource, Authenticated, CurrentPrincipal } from '../access/decora
 import type { Principal } from '../access/principal.js';
 import type { GateProject } from './gate-project.entity.js';
 import { GateProjectIdSchema, GateSubmissionSchema, type GateSubmission, GateTeamSchema, type GateTeam, GateLeadSchema, type GateLead } from './gate-project.schemas.js';
+import { ApprovalWrite, InitiationWrite } from './gate-draft.schemas.js';
 import { GateProjectsService } from './gate-projects.service.js';
 
 function view(project: GateProject, principal: Principal) {
@@ -15,7 +16,7 @@ function view(project: GateProject, principal: Principal) {
   const canReplaceLead = canConfirmLead && project.portfolio === 'Technology' && project.initiatorId === principal.user.id;
   const canAssignTeam = ownLead && project.workflowStage === 'projectTeam';
   return { id: project.id, title: project.title, overview: project.overview, portfolio: project.portfolio,
-    origin: project.origin, strategyProjectId: project.strategyProjectId, submittedAt: project.submittedAt, projectStatus: project.projectStatus, workflowStage: project.workflowStage, workstreamLeadId: project.workstreamLeadId, productManagerId: project.productManagerId, canConfirmLead, canReplaceLead, canAssignTeam, leadIsInitiator: project.proposedLeadId === project.initiatorId };
+    origin: project.origin, strategyProjectId: project.strategyProjectId, submittedAt: project.submittedAt, projectStatus: project.projectStatus, workflowStage: project.workflowStage, workstreamLeadId: project.workstreamLeadId, productManagerId: project.productManagerId, canConfirmLead, canReplaceLead, canAssignTeam, canEditDraft: [project.proposedLeadId, project.workstreamLeadId, project.productManagerId].includes(principal.user.id) && project.workflowStage === 'architectureDiscovery', leadIsInitiator: project.proposedLeadId === project.initiatorId };
 }
 function trace(response: Response, br: string, jira: string) {
   response.set('Cache-Control', 'no-store');
@@ -44,6 +45,34 @@ export class GateProjectsController {
   async options(@CurrentPrincipal() principal: Principal, @Res({ passthrough: true }) res: Response) {
     trace(res, 'BR-059', 'COC-2665, COC-2666');
     return this.projects.options(principal);
+  }
+
+  @Get('initiation-draft')
+  @Authenticated('Read own synthetic initiation draft')
+  async initiationDraft(@CurrentPrincipal() principal: Principal, @Res({ passthrough: true }) res: Response) {
+    trace(res, 'BR-059', 'COC-2665');
+    return this.projects.initiationDraft(principal);
+  }
+
+  @Put('initiation-draft')
+  @Authenticated('Save own synthetic initiation draft')
+  async saveInitiationDraft(@CurrentPrincipal() principal: Principal, @ZodBody(InitiationWrite) body: InitiationWrite, @Res({ passthrough: true }) res: Response) {
+    trace(res, 'BR-059', 'COC-2665');
+    return this.projects.saveInitiationDraft(principal, body);
+  }
+
+  @Get(':id/draft')
+  @Authenticated('Read authorized synthetic approval draft')
+  async approvalDraft(@CurrentPrincipal() principal: Principal, @ZodParam('id', GateProjectIdSchema) id: string, @Res({ passthrough: true }) res: Response) {
+    trace(res, 'BR-061', 'COC-2686, COC-2687');
+    return this.projects.approvalDraft(principal, id);
+  }
+
+  @Put(':id/draft')
+  @Authenticated('Save assigned project team approval draft')
+  async saveApprovalDraft(@CurrentPrincipal() principal: Principal, @ZodParam('id', GateProjectIdSchema) id: string, @ZodBody(ApprovalWrite) body: ApprovalWrite, @Res({ passthrough: true }) res: Response) {
+    trace(res, 'BR-061', 'COC-2686, COC-2687');
+    return this.projects.saveApprovalDraft(principal, id, body);
   }
 
   @Get(':id')

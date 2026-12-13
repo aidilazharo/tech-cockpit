@@ -18,6 +18,10 @@
 - 4 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## Implementation-first draft increment
+
+- Six-tab workspace, missing item counts, Summary Overview and section resolution actions. Cost tabs explicitly incomplete; submission locked until financial and package controls implemented. No package/version completion claimed.
+
 ## Completion status
 
 | Metric | Count |

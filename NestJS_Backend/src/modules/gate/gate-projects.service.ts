@@ -4,6 +4,8 @@ import { SQLITE_DEV_USERNAME } from '../../database/sqlite-runtime.js';
 import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
+import { GateDraft } from './gate-draft.entity.js';
+import { ApprovalData, InitiationData, type ApprovalWrite, type InitiationWrite } from './gate-draft.schemas.js';
 import { GateProject } from './gate-project.entity.js';
 import { GateSubmissionSchema, nextGateProjectId, readGateMaster, PORTFOLIOS, type GateSubmission, type GateTeam, type GateLead } from './gate-project.schemas.js';
 
@@ -133,6 +135,72 @@ export class GateProjectsService {
     return this.get(principal, id);
   }
 
+  private async initiationKey(principal: Principal) {
+    await this.authorize(principal);
+    if (!principal.isSystemAdmin || principal.user.username !== SQLITE_DEV_USERNAME) throw new ForbiddenException('Synthetic initiation permission required');
+    return 'initiation:' + principal.user.id;
+  }
+
+  private async approvalKey(principal: Principal, id: string) {
+    const project = await this.get(principal, id);
+    if (project.workflowStage !== 'architectureDiscovery') throw new ConflictException('Complete team assignment before draft preparation');
+    return { key: 'approval:' + id, canEdit: [project.proposedLeadId, project.workstreamLeadId, project.productManagerId].includes(principal.user.id) };
+  }
+
+  private async readDraft(key: string) {
+    const row = await this.em.fork().findOne(GateDraft, { id: key });
+    return row ? { revision: row.revision, updatedAt: row.updatedAt, data: JSON.parse(row.payload) as unknown } : { revision: 0, updatedAt: null, data: null };
+  }
+
+  async initiationDraft(principal: Principal) {
+    const record = await this.readDraft(await this.initiationKey(principal));
+    return { ...record, data: record.data === null ? null : InitiationData.parse(record.data) };
+  }
+
+  async approvalDraft(principal: Principal, id: string) {
+    const { key } = await this.approvalKey(principal, id);
+    const record = await this.readDraft(key);
+    return { ...record, data: record.data === null ? null : ApprovalData.parse(record.data) };
+  }
+
+  private async persistDraft(principal: Principal, key: string, body: InitiationWrite | ApprovalWrite, projectId?: string) {
+    try {
+      return await this.em.fork().transactional(async em => {
+        // Revalidate project membership and stage within the write transaction.
+        if (projectId) {
+          const project = await em.findOne(GateProject, { id: projectId, workflowStage: 'architectureDiscovery',
+            $or: [{ proposedLeadId: principal.user.id }, { workstreamLeadId: principal.user.id }, { productManagerId: principal.user.id }] });
+          if (!project) throw new ForbiddenException('Draft write not authorized');
+        }
+        const current = await em.findOne(GateDraft, { id: key });
+        if ((current?.revision ?? 0) !== body.revision) throw new ConflictException('Draft changed; reload before saving');
+        const updatedAt = new Date().toISOString(), revision = body.revision + 1, payload = JSON.stringify(body.data);
+        if (current) {
+          const count = await em.nativeUpdate(GateDraft, { id: key, revision: body.revision }, { payload, revision, updatedAt });
+          if (count !== 1) throw new ConflictException('Draft changed; reload before saving');
+        } else em.create(GateDraft, { id: key, payload, revision, updatedAt });
+        em.create(AuditLog, { action: projectId ? 'gate.approval.draft.saved' : 'gate.initiation.draft.saved', actorUserId: principal.user.id,
+          authMethod: principal.auth.method, sessionId: principal.auth.sessionId ?? null, resourceType: 'gate-draft', resourceId: projectId ?? principal.user.id,
+          changes: { before: { revision: body.revision }, after: { revision } }, metadata: { br: projectId ? 'BR-061' : 'BR-059' } });
+        await em.flush();
+        return { revision, updatedAt, data: body.data };
+      });
+    } catch (error) {
+      if (error instanceof Error && /unique constraint|SQLITE_BUSY|database is locked/i.test(error.message)) throw new ConflictException('Concurrent draft update; reload and retry');
+      throw error;
+    }
+  }
+
+  async saveInitiationDraft(principal: Principal, body: InitiationWrite) {
+    return this.persistDraft(principal, await this.initiationKey(principal), body);
+  }
+
+  async saveApprovalDraft(principal: Principal, id: string, body: ApprovalWrite) {
+    const { key, canEdit } = await this.approvalKey(principal, id);
+    if (!canEdit) throw new ForbiddenException('Assigned project team required');
+    return this.persistDraft(principal, key, body, id);
+  }
+
   async submit(principal: Principal, body: GateSubmission) {
     await this.authorize(principal);
     if (!principal.isSystemAdmin || principal.user.username !== SQLITE_DEV_USERNAME) throw new ForbiddenException('Synthetic initiation permission required');
@@ -161,6 +229,7 @@ export class GateProjectsService {
         changes: { before: null, after: { projectStatus: project.projectStatus, workflowStage: project.workflowStage, portfolio: project.portfolio, proposedLeadId: project.proposedLeadId } },
         metadata: { br: 'BR-059', jira: ['COC-2666', 'COC-2669'], strategyProjectId: input.strategyProjectId ?? null, intendedLeadId: lead, notificationStatus: 'not-sent-development-only' },
       });
+      await em.nativeDelete(GateDraft, { id: 'initiation:' + principal.user.id });
       try {
         await em.flush();
       } catch (error) {

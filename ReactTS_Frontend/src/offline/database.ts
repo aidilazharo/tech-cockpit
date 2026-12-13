@@ -1,3 +1,4 @@
+import { ApprovalWrite, InitiationWrite } from '../features/gate/gate-draft.schemas'
 import type { Me } from '../auth/auth-store'
 import { GateProjectSchema } from '../features/gate/gate-project.schemas'
 import { BR_CATALOGUE } from '../../../NestJS_Backend/src/modules/traceability/br-catalogue'
@@ -27,7 +28,19 @@ function rows(db: Sqlite, sql: string, values: Value[] = []) {
   try { statement.bind(values); const result: Record<string, Value>[] = []; while (statement.step()) result.push(statement.getAsObject()); return result } finally { statement.free() }
 }
 function schema(db: Sqlite) {
+  db.run('CREATE TABLE IF NOT EXISTS gate_draft(id TEXT PRIMARY KEY, payload TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL); CREATE TABLE IF NOT EXISTS gate_draft_audit(id INTEGER PRIMARY KEY, draftId TEXT NOT NULL, actorId TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL)')
   db.run('CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, title TEXT NOT NULL, overview TEXT NOT NULL, portfolio TEXT NOT NULL, origin TEXT NOT NULL, submittedAt TEXT NOT NULL, projectStatus TEXT NOT NULL, workflowStage TEXT NOT NULL, workstreamLeadId TEXT, productManagerId TEXT); CREATE TABLE IF NOT EXISTS commentary(year TEXT NOT NULL, month TEXT NOT NULL, fn TEXT NOT NULL, section TEXT NOT NULL, card TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL, PRIMARY KEY(year,month,fn,section,card))')
+}
+function draftRequest(db: Sqlite, key: string, method: string, body: unknown, approval: boolean): Response {
+  const current = rows(db, 'SELECT payload,revision,updatedAt FROM gate_draft WHERE id=?', [key])[0]
+  if (method === 'GET') return response(current ? { data: JSON.parse(String(current.payload)), revision: current.revision, updatedAt: current.updatedAt } : { data: null, revision: 0, updatedAt: null })
+  if (method !== 'PUT') return error(405, 'Method not supported')
+  const input = (approval ? ApprovalWrite : InitiationWrite).parse(body)
+  if ((current?.revision ?? 0) !== input.revision) return error(409, 'Draft changed; reload before saving')
+  const revision = input.revision + 1, updatedAt = new Date().toISOString()
+  db.run('INSERT INTO gate_draft VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updatedAt=excluded.updatedAt', [key, JSON.stringify(input.data), revision, updatedAt])
+  db.run('INSERT INTO gate_draft_audit(draftId,actorId,revision,updatedAt) VALUES(?,?,?,?)', [key, ADMIN, revision, updatedAt])
+  return response({ data: input.data, revision, updatedAt })
 }
 function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   const url = new URL(path, 'https://offline.invalid')
@@ -35,6 +48,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   const p = url.pathname, method = init.method ?? 'GET'
   const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
   if (p === '/api/v1/me' && method === 'GET') return response(syntheticMe)
+  if (p === GATE + '/initiation-draft') return draftRequest(db, 'initiation:' + ADMIN, method, body, false)
   if (p === GATE + '/options' && method === 'GET') return response({ portfolios: ['Agency Distribution','Partnership Distribution','Corporate Solution','Health and Claims','Marketing','Operations','Technology','Risk and Compliance','Finance and Actuarial'].map(portfolio => ({ portfolio, available: portfolio === 'Technology', leadName: null, leadEmail: null, initiatives: [] })) })
   if (p === GATE && method === 'GET') return response({ items: rows(db, 'SELECT * FROM projects ORDER BY submittedAt DESC,id DESC LIMIT 100') })
   if (p === GATE && method === 'POST') {
@@ -45,6 +59,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     if (seq > 999999) return error(409, 'Project sequence exhausted')
     const project = GateProjectSchema.parse({ id: 'TECH-' + year + '-' + String(seq).padStart(6,'0'), ...input, submittedAt: new Date().toISOString(), projectStatus: 'Initiation & Planning', workflowStage:'portfolioLead', workstreamLeadId:null, productManagerId:null })
     db.run('INSERT INTO projects VALUES(?,?,?,?,?,?,?,?,?,?)', [project.id,project.title,project.overview,project.portfolio,project.origin,project.submittedAt,project.projectStatus,project.workflowStage,null,null])
+    db.run('DELETE FROM gate_draft WHERE id=?', ['initiation:' + ADMIN])
     return response(project,201)
   }
   if (p.startsWith(GATE + '/')) {
@@ -53,6 +68,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     const project = rows(db,'SELECT * FROM projects WHERE id=?',[id])[0]
     if (!project) return error(404,'Project not found')
     if (!action && method === 'GET') return response(project)
+    if (action === 'draft') return project.workflowStage === 'architectureDiscovery' ? draftRequest(db, 'approval:' + id, method, body, true) : error(409, 'Complete team assignment first')
     // Browser edition has one synthetic session; never impersonate a replacement lead.
     if (action === 'replacement-candidates' && method === 'GET' && project.workflowStage === 'portfolioLead') return response({ items: [] })
     if (action === 'confirm-lead' && method === 'POST') {

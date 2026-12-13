@@ -18,6 +18,10 @@
 - 4 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## Implementation-first draft increment
+
+- Draft Preparation opens alongside Architecture Discovery after team assignment. TRM-owned information remains read-only and explicitly unavailable until verified source integration. Approval draft GET/PUT uses project scope and stage validation.
+
 ## Completion status
 
 | Metric | Count |

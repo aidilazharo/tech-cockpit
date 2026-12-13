@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { GateDraftWorkspace } from './GateDraftWorkspace'
+import { InitiationRecord } from './gate-draft.schemas'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { useMe } from '../../auth/use-me'
@@ -87,7 +89,8 @@ function ProjectReference({ project }: { project: GateProject }) {
   const replaceLead = useMutation({ mutationFn: () => api(PATH + '/' + project.id + '/replace-lead', { method: 'POST', schema: GateProjectSchema, body: { leadId: replacement } }), onSuccess: async updated => { setReplaceMode(false); client.setQueryData([...KEY, project.id], updated); await client.invalidateQueries({ queryKey: KEY }) } })
   const [referenceStage, setReferenceStage] = useState<number | null>(null)
   const currentStage = project.workflowStage === 'portfolioLead' ? 1 : project.workflowStage === 'projectTeam' ? 2 : 3
-  const shownStage = referenceStage ?? currentStage
+  const [draftOpen, setDraftOpen] = useState(false)
+  const shownStage = draftOpen && currentStage === 3 ? 4 : referenceStage ?? currentStage
   const isReference = shownStage < currentStage
   return <section className="flex flex-col gap-4 rounded-card border border-divider-default p-4">
     <h2 className="heading-3">{project.id} — {project.title}</h2>
@@ -95,7 +98,7 @@ function ProjectReference({ project }: { project: GateProject }) {
     <ol aria-label="Workflow progress" className="grid gap-2 md:grid-cols-7">
       {STAGE_NAMES.map((stage, index) =>
         <li key={stage} aria-current={index === currentStage ? 'step' : undefined} className="rounded-card border border-divider-default p-2 text-sm">
-          <button type="button" className="w-full text-left font-semibold disabled:cursor-not-allowed disabled:opacity-60" disabled={index > currentStage} aria-pressed={shownStage === index} onClick={() => setReferenceStage(index === currentStage ? null : index)}>{index + 1}. {stage}</button>
+          <button type="button" className="w-full text-left font-semibold disabled:cursor-not-allowed disabled:opacity-60" disabled={index > currentStage && !(currentStage === 3 && index === 4)} aria-pressed={shownStage === index} onClick={() => { setDraftOpen(index === 4 && currentStage === 3); setReferenceStage(index >= currentStage ? null : index) }}>{index + 1}. {stage}</button>
           <p className="text-text-subdued">{index < currentStage ? 'Completed · Reference only' : index === currentStage ? (currentStage === 3 ? 'Current · Workshop pending' : 'Current · Assignment pending') : index === 4 && currentStage === 3 ? 'Parallel · Draft preparation pending' : 'Locked'}</p>
         </li>)}
     </ol>
@@ -127,7 +130,7 @@ function ProjectReference({ project }: { project: GateProject }) {
     </section>}
     {!isReference && canAssign && project.workflowStage === 'projectTeam' && <TeamAssignment key={project.id} project={project} />}
     {!isReference && project.workflowStage === 'projectTeam' && !canAssign && <PageMessage variant="informative" title="Awaiting team assignment by the assigned Portfolio Lead" />}
-    {!isReference && project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" /><PageMessage variant="warning" title="Architecture workshop and draft preparation are not yet available." /></>}
+    {!isReference && project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" />{draftOpen ? <GateDraftWorkspace project={project} /> : <><h3 className="heading-4">Architecture Discovery Workshop</h3><PageMessage variant="informative" title="Architecture details are read-only and await an authorized TRM source. Draft preparation can progress in parallel." /><Button onClick={()=>setDraftOpen(true)}>Start Draft Preparation</Button></>}</>}
   </section>
 }
 
@@ -138,6 +141,8 @@ function ProjectSubmission({ draft, onDraft, saved, onSubmitted, onSubmitting }:
   const client = useQueryClient()
   const KEY = useGateKey()
   const { title, overview, portfolio } = draft
+  const storedDraft = useQuery({ queryKey: [...KEY, 'initiation-draft'], queryFn: () => api(PATH + '/initiation-draft', { schema: InitiationRecord }) })
+  const saveStoredDraft = useMutation({ mutationFn: () => api(PATH + '/initiation-draft', { method: 'PUT', schema: InitiationRecord, body: { revision: storedDraft.data?.revision ?? 0, data: draft } }), onSuccess: record => client.setQueryData([...KEY,'initiation-draft'],record) })
   const options = useQuery({ queryKey: [...KEY, 'options'], queryFn: () => api(PATH + '/options', { schema: GateOptionsSchema }) })
   const route = options.data?.portfolios.find(item => item.portfolio === portfolio)
   const initiatives = route?.initiatives ?? []
@@ -153,7 +158,7 @@ function ProjectSubmission({ draft, onDraft, saved, onSubmitted, onSubmitting }:
     },
     onSettled: () => onSubmitting(false),
   })
-  return <form className="flex flex-col gap-4 rounded-card border border-divider-default p-4" onSubmit={event => { event.preventDefault(); if (ready && !submit.isPending) submit.mutate() }}>
+  return <form className="flex flex-col gap-4 rounded-card border border-divider-default p-4" onSubmit={event => { event.preventDefault(); if (ready && !submit.isPending && !saveStoredDraft.isPending) submit.mutate() }}>
     <h2 className="heading-3">Project Submission</h2>
     <Trace ids={['BR-059', 'COC-2666', 'COC-2669']} />
     <TextField label="Project Title" required maxLength={200} value={title} onChange={e => onDraft({ ...draft, title: e.target.value })} disabled={submit.isPending} />
@@ -165,8 +170,12 @@ function ProjectSubmission({ draft, onDraft, saved, onSubmitted, onSubmitting }:
     {origin === 'Strategy Plan Y2027' && <Dropdown label="Strategy Plan project" required value={strategy?.id ?? ''} options={initiatives.map(item => ({ value: item.id, label: item.title }))} onValueChange={value => onDraft({ ...draft, strategyProjectId: value })} disabled={submit.isPending} />}
     {options.isError && <PageMessage variant="warning" title="Configured initiation options could not be loaded" />}
     <p role="status" className="text-sm text-text-subdued">{hasDraft(draft) ? (saved ? 'Draft saved on this device' : 'Draft not saved: browser storage unavailable. Keep this page open.') : 'Start a project request'}</p>
+    <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!storedDraft.isSuccess || saveStoredDraft.isPending || submit.isPending} onClick={()=>saveStoredDraft.mutate()}>Save draft to SQLite</Button>
+      {storedDraft.data?.data && <Button type="button" variant="secondary" disabled={saveStoredDraft.isPending || submit.isPending} onClick={()=>{if(storedDraft.data?.data && (!hasDraft(draft)||window.confirm('Replace current draft with saved SQLite draft?')))onDraft(storedDraft.data.data)}}>Restore SQLite draft</Button>}</div>
+    {saveStoredDraft.isError && <PageMessage variant="error" title="SQLite draft save failed or changed; local draft retained." />}
+    {saveStoredDraft.isSuccess && <p role="status">SQLite draft saved.</p>}
     {submit.isError && <PageMessage variant="error" title="Project submission failed" />}
-    <div className="flex justify-end"><Button type="submit" loading={submit.isPending} disabled={!ready}>Submit Project Request</Button></div>
+    <div className="flex justify-end"><Button type="submit" loading={submit.isPending} disabled={!ready || saveStoredDraft.isPending}>Submit Project Request</Button></div>
   </form>
 }
 

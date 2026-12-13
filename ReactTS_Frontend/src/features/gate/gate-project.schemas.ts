@@ -5,7 +5,7 @@ export const GateProjectSchema = z.object({
   portfolio: z.string(), origin: z.enum(['New Initiative', 'Strategy Plan Y2027']), strategyProjectId: z.string().nullable().optional(), submittedAt: z.iso.datetime(),
   projectStatus: z.literal('Initiation & Planning'), workflowStage: z.enum(['portfolioLead', 'projectTeam', 'architectureDiscovery']),
   workstreamLeadId: z.uuid().nullable(), productManagerId: z.uuid().nullable(),
-  canConfirmLead: z.boolean().optional(), canReplaceLead: z.boolean().optional(), canAssignTeam: z.boolean().optional(), leadIsInitiator: z.boolean().optional(),
+  canConfirmLead: z.boolean().optional(), canReplaceLead: z.boolean().optional(), canAssignTeam: z.boolean().optional(), canEditDraft: z.boolean().optional(), leadIsInitiator: z.boolean().optional(),
 })
 export const GateProjectsSchema = z.object({ items: z.array(GateProjectSchema) })
 export type GateProject = z.infer<typeof GateProjectSchema>

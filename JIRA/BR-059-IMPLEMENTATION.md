@@ -35,6 +35,10 @@
 - Configuration: GATE_SYNTHETIC_MASTER_JSON (routes: portfolio/staffId; initiatives: id/title/portfolioId/year/approved/mappingVerified). Empty config retains the existing Technology-only flow. No internal source rows or actual staff data published. COC-2667 reconciliation and master approval still outstanding. Browser single-session routes remain restricted.
 - Existing TECH IDs retained; new non-Technology submissions use PRJ-year-sequence. This is a technical namespace choice pending business review. Tests deferred.
 
+## Implementation-first draft increment
+
+- Initiation draft SQLite save/restore endpoint with revision checks, user scope and audit; local autosave retained. Submission clears saved SQLite draft. Automatic server synchronization still pending.
+
 ## Completion status
 
 | Metric | Count |

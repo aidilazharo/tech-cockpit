@@ -9,6 +9,15 @@
 - Initial tracker snapshot: 2026-12-13
 - Delivery readiness: Unverified — review source requirements and dependencies before implementation.
 
+
+## Development update — 2026-12-13
+
+- Initial domain slice: Update only the selected permitted commentary section; preserve fixed layout by keeping commentary separate.
+- Jira references: COC-2577, COC-2580, COC-2581.
+- [Policy](../NestJS_Backend/src/modules/tct/domain/br50-commentary.ts) · [Unit test cases](../NestJS_Backend/src/modules/tct/domain/br50-commentary.spec.ts).
+- 3 isolated JavaScript policy checks passed in the authoring runtime; the same cases are committed as Vitest tests, but repository-native Vitest, TypeScript compilation, lint, integration, QA/UAT and the 99% coverage gate were not run (dependencies unavailable).
+- No live endpoint, database, UI or permission changes; integration and remaining acceptance criteria are pending. No Jira completion checkbox changed. WIP push explicitly requested; full-suite push gate unsatisfied. No PR.
+
 ## Completion status
 
 | Metric | Count |

@@ -1,4 +1,4 @@
-import { WorkflowAction,WorkflowState,WorkflowError,transition,stageFor,malaysiaDate,actionsForStep } from '../features/gate/gate-workflow'
+import { WorkflowAction,WorkflowState,WorkflowError,transition,stageFor,malaysiaDate,actionsForStep,returnedChangesAllowed } from '../features/gate/gate-workflow'
 import { activeCentre,syntheticCentres,syntheticArchitecture } from '../features/gate/gate-reference'
 import { ApprovalData,ApprovalWrite, InitiationWrite } from '../features/gate/gate-draft.schemas'
 import type { Me } from '../auth/auth-store'
@@ -53,6 +53,7 @@ function draftRequest(db: Sqlite, key: string, method: string, body: unknown, ap
   if (method === 'GET') return response(current ? { data: JSON.parse(String(current.payload)), revision: current.revision, updatedAt: current.updatedAt } : { data: null, revision: 0, updatedAt: null })
   if (method !== 'PUT') return error(405, 'Method not supported')
   const input = (approval ? ApprovalWrite : InitiationWrite).parse(body)
+  if(approval&&!returnedChangesAllowed(workflowRecord(db,key.slice('approval:'.length)),ApprovalData.parse(input.data)))return error(403,'Only returned sections may be changed')
   if ((current?.revision ?? 0) !== input.revision) return error(409, 'Draft changed; reload before saving')
   const revision = input.revision + 1, updatedAt = new Date().toISOString()
   db.run('INSERT INTO gate_draft VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updatedAt=excluded.updatedAt', [key, JSON.stringify(input.data), revision, updatedAt])

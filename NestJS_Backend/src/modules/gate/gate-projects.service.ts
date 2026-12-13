@@ -6,7 +6,7 @@ import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
 import { activeCentre,readCentres,syntheticArchitecture } from './gate-reference.js';
 import { GovernanceConfig, actorActions, governanceRead, projectParticipant, teamMember } from './gate-governance.js';
-import { WorkflowState, WorkflowError, transition, stageFor, malaysiaDate, type WorkflowAction } from './gate-workflow.js';
+import { WorkflowState, WorkflowError, transition, stageFor, malaysiaDate, returnedChangesAllowed, type WorkflowAction } from './gate-workflow.js';
 import { GateDraft } from './gate-draft.entity.js';
 import { ApprovalData, InitiationData, type ApprovalWrite, type InitiationWrite } from './gate-draft.schemas.js';
 import { GateProject } from './gate-project.entity.js';
@@ -194,6 +194,8 @@ export class GateProjectsService {
           const project = await em.findOne(GateProject, { id: projectId, workflowStage: 'architectureDiscovery',
             $or: [{ proposedLeadId: principal.user.id }, { workstreamLeadId: principal.user.id }, { productManagerId: principal.user.id }] });
           if (!project) throw new ForbiddenException('Draft write not authorized');
+          const state=await this.workflowState(em,projectId);
+          if(!returnedChangesAllowed(state,ApprovalData.parse(body.data)))throw new ForbiddenException('Only returned sections may be changed');
         }
         const current = await em.findOne(GateDraft, { id: key });
         if ((current?.revision ?? 0) !== body.revision) throw new ConflictException('Draft changed; reload before saving');

@@ -137,7 +137,7 @@ function ProjectReference({ project }: { project: GateProject }) {
     {!isReference && canAssign && project.workflowStage === 'projectTeam' && <TeamAssignment key={project.id} project={project} />}
     {!isReference && project.workflowStage === 'projectTeam' && !canAssign && <PageMessage variant="informative" title="Awaiting team assignment by the assigned Portfolio Lead" />}
     {!isReference && project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" />{draftOpen ? <GateDraftWorkspace project={project} /> : <><h3 className="heading-4">Architecture Discovery Workshop</h3><GateArchitecture projectId={project.id}/><PageMessage variant="informative" title="Draft preparation can progress in parallel." /><Button onClick={()=>setDraftOpen(true)}>Start Draft Preparation</Button></>}</>}
-    {currentStage >= 3 && <GateWorkflowPanel project={project} />}
+    {currentStage >= 3 && <GateWorkflowPanel project={project} readOnly={isReference} />}
     <GateHistory projectId={project.id} />
   </section>
 }

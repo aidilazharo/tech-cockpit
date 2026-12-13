@@ -5,6 +5,7 @@ import { api } from '../../lib/api'
 import { useMe } from '../../auth/use-me'
 import { useTraceStore } from '../traceability/trace-store'
 import { useGateReference,GateReferenceSelect,GateArchitecture } from './GateReference'
+import { permittedReturnedSections } from './gate-workflow'
 import { useGateWorkflow } from './GateWorkflowPanel'
 import { GateCostEditor } from './GateCostEditor'
 import { financialIssues, implementationTotals } from './gate-finance'
@@ -72,7 +73,10 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
   }, [dirty])
   if (query.isError) return <PageMessage variant="error" title="Unable to load approval draft" />
   if (!data) return <p role="status">Loading approval draft…</p>
-  const disabled = !canEdit || save.isPending || workflow.action.isPending
+  const returned=workflow.query.data?.state?.step==='Returned'
+  const editableSections=permittedReturnedSections(workflow.query.data?.state??null)
+  const sectionLocked=returned&&tab!=='Summary Overview'&&!editableSections.includes(tab)
+  const disabled = !canEdit || !workflow.query.isSuccess || save.isPending || workflow.action.isPending || sectionLocked
   function update(patch: Partial<ApprovalData>) { if (disabled) return; setData(current => current ? { ...current, ...patch } : current); setDirty(true); setError(false) }
   const missing = issues(data)
   if(references.isSuccess){const active=references.data.staff.map(x=>x.id);if(data.costCentre&&!references.data.centres.some(x=>x.active&&x.code===data.costCentre))missing['Project Details'].push('Select active cost centre');if(data.sponsor&&!references.data.sponsors.some(x=>x.id===data.sponsor))missing['Project Details'].push('Select configured sponsor');if([data.businessOwner,data.businessProductOwner].some(id=>id&&!active.includes(id)))missing['Project Details'].push('Select active business owners');if(data.delivery.some(row=>row.pic&&!active.includes(row.pic)))missing['Delivery Plan'].push('Select active PIC');}
@@ -83,6 +87,7 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
     {trace && <div className="flex flex-wrap gap-2">{['BR-061','BR-062','BR-063','BR-064','BR-065','BR-066','BR-067'].map(id => <Tag key={id}>{id}</Tag>)}</div>}
     <p role="status">{save.isPending ? 'Saving…' : error ? 'Save failed — draft retained on this screen' : dirty ? 'Unsaved changes' : savedAt ? 'Draft saved · revision ' + revision : 'New draft'}</p>
     {error && <><PageMessage variant="error" title="Draft save failed or revision changed. Copy unsaved changes before reloading." /><Button disabled={!canEdit || save.isPending} onClick={() => save.mutate(data)}>Retry save</Button></>}
+    {returned&&<PageMessage variant="informative" title={'Returned sections: '+editableSections.join(', ')+'. Other sections are reference only.'}/>}
     {!canEdit && <PageMessage variant="informative" title="Reference only — assigned team members can edit." />}
     <div aria-label="Draft preparation sections" className="flex flex-wrap gap-2">{TABS.map(name => <Button key={name} variant={tab === name ? 'primary' : 'secondary'} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}{missing[name].length ? ' (' + missing[name].length + ')' : ''}</Button>)}</div>
     {tab === 'Project Details' && <div className="grid gap-3 md:grid-cols-2">
@@ -90,7 +95,7 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
       <Dropdown label="Programme" required value={data.programme} options={['TDA 2.0','ROP'].map(value => ({value,label:value}))} disabled={disabled} onValueChange={value => update({programme: value === 'TDA 2.0' || value === 'ROP' ? value : ''})} />
       <TextField label="Project Category" required value={data.category} disabled={disabled} onChange={e=>update({category:e.target.value})} />
       <Textarea label="Project Overview" required value={data.overview} disabled={disabled} onChange={e=>update({overview:e.target.value})} />
-      {(['sponsor','businessOwner','businessProductOwner'] as const).map((key,i) => <GateReferenceSelect key={key} label={['EXCO Sponsor','Business Owner','Business Product Owner'][i]} value={data[key]} items={(key==='sponsor'?references.data?.sponsors:references.data?.staff)??[]} disabled={disabled||!references.isSuccess} onChange={value=>update({[key]:value})}/>)}
+      {(['sponsor','businessOwner','businessProductOwner'] as const).map((key,i) => <GateReferenceSelect key={key} label={['EXCO Sponsor','Business Owner','Business Product Owner'][i]} value={data[key]} items={(key==='sponsor'?references.data?.sponsors:references.data?.staff)??[]} disabled={disabled||!references.isSuccess||(key==='sponsor'&&returned&&workflow.query.data?.state?.returnedBy==='EXCO')} onChange={value=>update({[key]:value})}/>)}
       <TextField label="Portfolio Lead" readOnly value={references.data?.staff.find(x=>x.id===project.portfolioLeadId)?.name??project.portfolioLeadId??''}/>
       <TextField label="Workstream Lead" readOnly value={references.data?.staff.find(x=>x.id===project.workstreamLeadId)?.name??project.workstreamLeadId??''}/>
       <TextField label="Product Manager" readOnly value={references.data?.staff.find(x=>x.id===project.productManagerId)?.name??project.productManagerId??''}/>

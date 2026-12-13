@@ -9,6 +9,15 @@
 - Initial tracker snapshot: 2026-12-13
 - Delivery readiness: Unverified — review source requirements and dependencies before implementation.
 
+
+## Development update — 2026-12-13
+
+- Initial domain slice: Gate finance on three recorded approvals and approved or confirmed execution dates; equality takes immediate-release path.
+- Jira references: COC-2760, COC-2762, COC-2763, COC-2767.
+- [Policy](../NestJS_Backend/src/modules/gate/domain/br70-finance-release.ts) · [Unit test cases](../NestJS_Backend/src/modules/gate/domain/br70-finance-release.spec.ts).
+- 5 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
+- No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
+
 ## Completion status
 
 | Metric | Count |

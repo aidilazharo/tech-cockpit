@@ -37,7 +37,16 @@ describe('Local SQLite runtime', () => {
       await login().set('Host', 'localhost:5173').set('Origin', env.APP_BASE_URL)
         .set('Sec-Fetch-Site', 'cross-site').expect(403);
       await login().set('Host', 'localhost:5173').expect(403);
-      await request(server).get('/api/v1/me').set('Host', 'localhost:5173').expect(401);
+      await request(server).get('/api/v1/me').set('Host', '127.0.0.1:3000')
+        .expect('X-TechCockpit-Local-Rejection', 'unexpected-host').expect(403);
+      await request(server).get('/api/v1/me').set('Host', 'localhost:5173')
+        .set('Sec-Fetch-Site', 'same-site')
+        .expect('X-TechCockpit-Local-Rejection', 'cross-origin-fetch').expect(403);
+      await request(server).get('/api/v1/me').set('Host', 'localhost:5173')
+        .set('Origin', 'http://evil.example')
+        .expect('X-TechCockpit-Local-Rejection', 'unexpected-origin').expect(403);
+      await request(server).get('/api/v1/me').set('Host', 'localhost:5173')
+        .set('Sec-Fetch-Site', 'same-origin').expect(401);
       const res = await login().set('Host', 'localhost:5173').set('Origin', env.APP_BASE_URL)
         .set('Sec-Fetch-Site', 'same-origin').expect(204);
       const cookies = (res.headers['set-cookie'] as unknown as string[]).map(cookie => cookie.split(';')[0]).join('; ');

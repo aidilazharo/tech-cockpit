@@ -11,6 +11,8 @@ async function check(label, url, options = {}) {
     });
     const id = response.headers.get('x-request-id');
     console.log(label + ': HTTP ' + response.status + (id ? ' (request ID ' + id + ')' : ''));
+    const reason = response.headers.get('x-techcockpit-local-rejection');
+    if (reason) console.log('  Local request rejected: ' + reason);
     return response;
   } catch (error) {
     console.log(label + ': request failed (' + (error.cause?.code ?? error.name) + ')');
@@ -34,6 +36,15 @@ const marker = await check('Release frontend marker', base + '/__techcockpit_res
 if (!marker?.ok || marker.headers.get('x-techcockpit-local-reset') !== '1') {
   console.log('  Expected release frontend marker missing.');
   failure = true;
+}
+if (!failure) {
+  const unauthenticated = await check('Browser-style unauthenticated user', base + '/api/v1/me', {
+    headers: { 'Sec-Fetch-Site': 'same-origin' },
+  });
+  if (unauthenticated?.status !== 401) {
+    console.log('  Expected HTTP 401 before login. A 403 indicates a request rejection, not missing credentials.');
+    failure = true;
+  }
 }
 if (!failure) {
   const headers = { Origin: base, 'Sec-Fetch-Site': 'same-origin' };

@@ -115,3 +115,9 @@ statuses and request IDs, not cookie contents or session tokens. Do not run
 it repeatedly because auto-login is rate-limited. If the CLI checks pass but
 the browser fails, open DevTools Network and Console. Local frontend auth
 failures report their HTTP status and request ID in the console.
+
+Local Vite explicitly preserves the browser-facing Host header when proxying
+to the loopback backend. The backend still rejects non-loopback peers,
+unexpected Host/Origin and cross-origin Fetch Metadata. Local HTTP 403
+responses include a non-sensitive X-TechCockpit-Local-Rejection reason;
+the diagnostic command prints it and verifies the pre-login /me returns 401.

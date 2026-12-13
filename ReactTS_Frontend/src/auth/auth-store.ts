@@ -85,7 +85,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       // instead of silently collapsing every failure into "unavailable".
       if (import.meta.env.VITE_SQLITE_LOCAL_DEV === 'true') {
         console.warn('[TechCockpit local authentication]', error instanceof ApiError
-          ? { status: error.status, title: error.title, requestId: error.requestId }
+          ? { status: error.status, title: error.title, detail: error.detail, requestId: error.requestId }
           : { errorType: error instanceof Error ? error.name : 'unknown' })
       }
       set({ status: error instanceof ApiError && error.status === 401 ? 'signed-out' : 'unavailable', me: null })

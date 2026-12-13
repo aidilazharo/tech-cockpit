@@ -61,7 +61,17 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), ...(localDev ? [localhostReset()] : [])],
   server: {
     // Same-origin API calls in development; the backend listens on 3000.
-    proxy: { "/api": localDev ? "http://127.0.0.1:3000" : "http://localhost:3000" },
+    proxy: { "/api": localDev ? {
+      target: "http://127.0.0.1:3000",
+      // The local backend requires the browser-facing Host, not the TCP target.
+      // Do not rewrite Origin or Fetch Metadata: the backend validates both.
+      changeOrigin: false,
+      configure(proxy) {
+        proxy.on("proxyReq", (outgoing, incoming) => {
+          if (incoming.headers.host) outgoing.setHeader("Host", incoming.headers.host);
+        });
+      },
+    } : "http://localhost:3000" },
     ...(localDev ? { host: "localhost", port: 5173, strictPort: true, headers: { "Cache-Control": "no-store" } } : {}),
     // Transforms the app and its imports as the server starts, so the first page (and Playwright's first journeys) is not a cold one.
     // Not under Vitest: there it compiles the whole app alongside the first, longest test files.

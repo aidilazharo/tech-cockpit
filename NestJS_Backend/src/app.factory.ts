@@ -141,11 +141,15 @@ export function configureApp(app: NestExpressApplication, env: Env): NestExpress
       const loopback = peer === '127.0.0.1' || peer === '::1';
       const health = req.method === 'GET' && req.path === '/api/v1/health' &&
         (req.headers.host === '127.0.0.1:3000' || req.headers.host === 'localhost:3000');
-      if (!loopback || (!health && req.headers.host !== 'localhost:5173') ||
-          (req.headers.origin !== undefined && req.headers.origin !== env.APP_BASE_URL) ||
-          req.headers['sec-fetch-site'] === 'cross-site' ||
-          req.headers['sec-fetch-site'] === 'same-site') {
-        problem(res, req, 403, 'Forbidden', 'Local development requests must come from localhost.');
+      const reason = !loopback ? 'non-loopback-peer'
+        : !health && req.headers.host !== 'localhost:5173' ? 'unexpected-host'
+        : req.headers.origin !== undefined && req.headers.origin !== env.APP_BASE_URL ? 'unexpected-origin'
+        : req.headers['sec-fetch-site'] === 'cross-site' || req.headers['sec-fetch-site'] === 'same-site' ? 'cross-origin-fetch'
+        : null;
+      if (reason) {
+        // Explain the rejection without logging raw headers or credentials.
+        res.setHeader('X-TechCockpit-Local-Rejection', reason);
+        problem(res, req, 403, 'Forbidden', 'Local development requests must come from localhost. Reason: ' + reason);
         return;
       }
       next();

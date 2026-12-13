@@ -45,3 +45,24 @@ Use the existing root .nvmrc (Node 24). On a workstation with nvm and registry a
     npm run db:sqlite -- prepare
 
 The release branch enables the existing Production readiness checks workflow on pushes, with a separate Node 24 SQLite job that installs the locked dependencies, exercises both fixture commands, runs the SQLite and driver-selector tests (including file persistence) and typechecks the backend. The ordinary backend PostgreSQL and frontend jobs retain all existing lint, coverage, security and browser-test gates. It does not deploy or change databases on the droplet. See the Actions run for the exact commit; queued or failed jobs do not establish success. Full HTTP SQLite support remains blocked on the compatibility/security work above.
+
+## Application schema compatibility probe (next increment)
+
+`npm run db:sqlite:probe` exercises the real ENTITIES registry in a new in-memory
+SQLite database. It creates no persistent file and starts no HTTP listener. It
+attempts to generate all application tables from MikroORM metadata, then installs
+SQLite equivalents of the custom append-only audit triggers and the partial
+unique indexes for active approvals and open/current SAD versions. The separate
+constraint tests verify rejected UPDATE, DELETE, INSERT OR REPLACE and duplicate
+active/version writes. The readiness job runs both tests and the CLI probe.
+
+This is a compatibility experiment, not an application migration. Do not use the
+generated schema for real data or bypass the HTTP DB_DRIVER guard. SQLite
+triggers cannot protect a database from a process with file/DDL privileges.
+Still required: versioned SQLite migration and seed history, actual application
+queries/locks and monetary round-trips, database authorization replacement,
+Nest injection/runtime and negative API tests, security audits, safe persistent
+file handling and backup/restore. The PostgreSQL runtime and all its migrations
+remain unchanged. The existing fixture SQLite job passed at cfa5f3f; the new
+application probe requires a separate hosted run. No full-runtime completion
+or deployment approval is claimed.

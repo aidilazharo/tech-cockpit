@@ -25,7 +25,8 @@
     "bootstrap:admin": "node scripts/tsx.mjs src/scripts/bootstrap-admin.ts",
     "trm:sync": "node scripts/tsx.mjs src/scripts/trm-sync.ts",
     "openapi": "nest build && node dist/scripts/generate-openapi.js",
-    "db:sqlite": "node scripts/tsx.mjs src/database/cli/dev-sqlite.ts"
+    "db:sqlite": "node scripts/tsx.mjs src/database/cli/dev-sqlite.ts",
+    "db:sqlite:probe": "node scripts/tsx.mjs src/database/cli/sqlite-application-probe.ts"
   },
   "dependencies": {
     "@azure/identity": "^4.14.0",

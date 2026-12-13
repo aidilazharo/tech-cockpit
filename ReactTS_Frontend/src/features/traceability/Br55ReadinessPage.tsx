@@ -32,7 +32,7 @@ export function Br55ReadinessPage() {
   if (!authorized) return <><h1 className="heading-1">You do not have access to this page</h1><PageMessage variant="warning" title="Development administrator required" /></>
   return (
     <>
-      <Link className="text-text-link underline" to="/dev/br/tct">Back to Tech Control Tower BR tracker</Link>
+      {traceEnabled && <Link className="text-text-link underline" to="/dev/br/tct">Back to Tech Control Tower BR tracker</Link>}
       <h1 className={'heading-1 ' + BR_CHANGE_CLASS}>{traceEnabled ? 'BR-055 — ' : ''}AI update readiness</h1>
       {traceEnabled && <div className="flex flex-wrap gap-2">
         {IDS.map(id => <Tag key={id} className={BR_CHANGE_CLASS}>{id}{task === id ? ' (selected)' : ''}</Tag>)}

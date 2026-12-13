@@ -19,7 +19,7 @@ export function SideNav({ compact = false, onNavigate }: { compact?: boolean; on
   const sections = NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter(
-      (item) => (!item.devTrackerOnly || canTrace) && (!item.permission || (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can)),
+      (item) => (!item.devTrackerOnly || canTrace) && (!item.traceOnly || (canTrace && traceEnabled)) && (!item.permission || (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can)),
     ),
   })).filter((section) => section.items.length > 0)
 

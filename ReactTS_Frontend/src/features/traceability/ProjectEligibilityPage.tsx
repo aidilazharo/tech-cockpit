@@ -20,7 +20,7 @@ export function ProjectEligibilityPage() {
   })
   if (!authorized) return <><h1 className="heading-1">You do not have access to this page</h1><PageMessage variant="warning" title="Development administrator required" /></>
   return <>
-    <Link className="text-text-link underline" to="/dev/br/gate">Back to GATE / PMO tracker</Link>
+    {traceEnabled && <Link className="text-text-link underline" to="/dev/br/gate">Back to GATE / PMO tracker</Link>}
     <h1 className={'heading-1 ' + BR_CHANGE_CLASS}>Project eligibility</h1>
     {traceEnabled && <div className="flex flex-wrap gap-2"><Tag className={BR_CHANGE_CLASS}>BR-057</Tag><Tag className={BR_CHANGE_CLASS}>COC-2646</Tag></div>}
     <p className="text-text-subdued">Development policy preview. Check whether an implementation cost qualifies for the MVP1a route. No project is created or approved.</p>

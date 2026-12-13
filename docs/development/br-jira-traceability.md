@@ -31,8 +31,11 @@ Jira reference labels use a shared dark blue (#153e75). Dark mode uses a
 lighter accessible blue (#93c5fd). The BR/JIRA diagnostic toggle controls
 identifiers, technical references and API console logging, not the colour
 annotations. The full inventory never appears above unrelated business pages.
-Dedicated module trackers show requirement titles and progress when OFF;
-BR/JIRA IDs, task rows and technical references appear only when ON.
+Dedicated module trackers and links to them appear only when ON.
+Switching OFF while on a tracker, or visiting a saved tracker URL while OFF,
+returns to the corresponding feature page. Feature menus remain visible
+without the "(preview)" suffix; feature descriptions still explain the
+limited synthetic policy functionality.
 The navigation separates GATE / PMO and Tech Control Tower development
 sections. Each executable preview has explicit trace IDs shown only when ON. Existing
 TRM, Architecture, Approvals, Home and Administration business pages are

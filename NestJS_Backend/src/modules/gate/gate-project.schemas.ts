@@ -28,3 +28,6 @@ export function nextTechnologyProjectId(year: number, existing: readonly string[
 
 export const GateTeamSchema = z.strictObject({ workstreamLeadId: z.uuid(), productManagerId: z.uuid() });
 export type GateTeam = z.infer<typeof GateTeamSchema>;
+
+export const GateLeadSchema = z.strictObject({ leadId: z.uuid() });
+export type GateLead = z.infer<typeof GateLeadSchema>;

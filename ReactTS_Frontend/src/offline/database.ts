@@ -52,6 +52,8 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     const project = rows(db,'SELECT * FROM projects WHERE id=?',[id])[0]
     if (!project) return error(404,'Project not found')
     if (!action && method === 'GET') return response(project)
+    // Browser edition has one synthetic session; never impersonate a replacement lead.
+    if (action === 'replacement-candidates' && method === 'GET' && project.workflowStage === 'portfolioLead') return response({ items: [] })
     if (action === 'confirm-lead' && method === 'POST') {
       if (project.workflowStage !== 'portfolioLead') return error(409,'Lead assignment is not pending')
       db.run("UPDATE projects SET workflowStage='projectTeam' WHERE id=?",[id])

@@ -5,31 +5,35 @@ import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
 import { GateProject } from './gate-project.entity.js';
-import { GateSubmissionSchema, nextTechnologyProjectId, type GateSubmission, type GateTeam } from './gate-project.schemas.js';
+import { GateSubmissionSchema, nextTechnologyProjectId, type GateSubmission, type GateTeam, type GateLead } from './gate-project.schemas.js';
 
 import { teamAssignmentReady } from './domain/br60-team-assignment.js';
 
-/** Existing synthetic account only. Never use system-admin as production business authority. */
+/** Only registered in the opt-in SQLite runtime. All access is scoped to synthetic project participants. */
 @Injectable()
 export class GateProjectsService {
   constructor(private readonly em: EntityManager) {}
 
   private async authorize(principal: Principal) {
-    if (!principal.isSystemAdmin || principal.user.username !== SQLITE_DEV_USERNAME || principal.auth.method !== 'session') {
-      throw new ForbiddenException('Synthetic development administrator session required');
+    if (principal.auth.method !== 'session' || principal.user.isExternal || !principal.user.email.endsWith('@example.invalid')) {
+      throw new ForbiddenException('Active synthetic staff session required');
     }
-    const user = await this.em.fork().findOne(User, { id: principal.user.id, username: SQLITE_DEV_USERNAME, status: 'active', isExternal: false });
+    const user = await this.em.fork().findOne(User, { id: principal.user.id, status: 'active', isExternal: false, email: { $like: '%@example.invalid' } });
     if (!user) throw new ForbiddenException('Active synthetic development staff account required');
+  }
+
+  private scope(id: string) {
+    return { $or: [{ initiatorId: id }, { proposedLeadId: id }, { workstreamLeadId: id }, { productManagerId: id }] };
   }
 
   async list(principal: Principal) {
     await this.authorize(principal);
-    return this.em.fork().find(GateProject, { initiatorId: principal.user.id }, { orderBy: { submittedAt: 'desc', id: 'desc' }, limit: 100 });
+    return this.em.fork().find(GateProject, this.scope(principal.user.id), { orderBy: { submittedAt: 'desc', id: 'desc' }, limit: 100 });
   }
 
   async get(principal: Principal, id: string) {
     await this.authorize(principal);
-    const project = await this.em.fork().findOne(GateProject, { id, initiatorId: principal.user.id });
+    const project = await this.em.fork().findOne(GateProject, { id, ...this.scope(principal.user.id) });
     if (!project) throw new NotFoundException('Project not found');
     return project;
   }
@@ -52,6 +56,36 @@ export class GateProjectsService {
     return em.find(User, { status: 'active', isExternal: false, email: { $like: '%@example.invalid' } }, { orderBy: { firstName: 'asc', lastName: 'asc', id: 'asc' } });
   }
 
+  async replacementCandidates(principal: Principal, id: string) {
+    const project = await this.get(principal, id);
+    if (project.portfolio !== 'Technology' || project.initiatorId !== principal.user.id ||
+        project.proposedLeadId !== principal.user.id || project.workflowStage !== 'portfolioLead') {
+      throw new ForbiddenException('Only the initiator may replace the pending Technology lead');
+    }
+    return (await this.activeSyntheticStaff(this.em.fork())).filter(user => user.id !== principal.user.id)
+      .map(user => ({ id: user.id, name: (user.firstName + ' ' + user.lastName).trim() || user.username }));
+  }
+
+  async replaceLead(principal: Principal, id: string, body: GateLead) {
+    const project = await this.get(principal, id);
+    if (project.portfolio !== 'Technology' || project.initiatorId !== principal.user.id ||
+        project.proposedLeadId !== principal.user.id) throw new ForbiddenException('Only the initiator may replace the proposed Technology lead');
+    if (project.workflowStage !== 'portfolioLead') throw new ConflictException('Portfolio Lead assignment is no longer pending');
+    await this.em.fork().transactional(async em => {
+      const candidate = (await this.activeSyntheticStaff(em)).find(user => user.id === body.leadId && user.id !== principal.user.id);
+      if (!candidate) throw new BadRequestException('Select a different active synthetic staff member');
+      const count = await em.nativeUpdate(GateProject, { id, initiatorId: principal.user.id, proposedLeadId: principal.user.id, workflowStage: 'portfolioLead' },
+        { proposedLeadId: candidate.id, workflowStage: 'projectTeam' });
+      if (count !== 1) throw new ConflictException('Portfolio Lead assignment is no longer pending');
+      em.create(AuditLog, { action: 'gate.lead.replaced', actorUserId: principal.user.id, authMethod: principal.auth.method,
+        sessionId: principal.auth.sessionId ?? null, resourceType: 'gate-project', resourceId: id,
+        changes: { before: { workflowStage: 'portfolioLead', leadId: principal.user.id }, after: { workflowStage: 'projectTeam', leadId: candidate.id } },
+        metadata: { br: 'BR-060', jira: ['COC-2675', 'COC-2677'], intendedRecipient: candidate.email, notificationStatus: 'not-sent-development-only' } });
+      await em.flush();
+    });
+    return this.get(principal, id);
+  }
+
   async staff(principal: Principal, id: string) {
     const project = await this.get(principal, id);
     if (project.proposedLeadId !== principal.user.id || project.workflowStage !== 'projectTeam') throw new ConflictException('Confirm Portfolio Lead before assigning team');
@@ -68,7 +102,7 @@ export class GateProjectsService {
       if (!teamAssignmentReady(project.proposedLeadId, body.workstreamLeadId, body.productManagerId, active, project.portfolio === 'Technology', project.initiatorId, false)) {
         throw new BadRequestException('Both roles require active synthetic staff and valid segregation');
       }
-      const count = await em.nativeUpdate(GateProject, { id, initiatorId: principal.user.id, proposedLeadId: principal.user.id, workflowStage: 'projectTeam' },
+      const count = await em.nativeUpdate(GateProject, { id, proposedLeadId: principal.user.id, workflowStage: 'projectTeam' },
         { workstreamLeadId: body.workstreamLeadId, productManagerId: body.productManagerId, workflowStage: 'architectureDiscovery' });
       if (count !== 1) throw new ConflictException('Team assignment is no longer pending');
       em.create(AuditLog, { action: 'gate.team.assigned', actorUserId: principal.user.id, authMethod: principal.auth.method, sessionId: principal.auth.sessionId ?? null, resourceType: 'gate-project', resourceId: id,
@@ -81,6 +115,7 @@ export class GateProjectsService {
 
   async submit(principal: Principal, body: GateSubmission) {
     await this.authorize(principal);
+    if (!principal.isSystemAdmin || principal.user.username !== SQLITE_DEV_USERNAME) throw new ForbiddenException('Synthetic initiation permission required');
     const input = GateSubmissionSchema.parse(body);
     const now = new Date();
     const year = Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' }).format(now));

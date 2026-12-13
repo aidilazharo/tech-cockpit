@@ -87,6 +87,9 @@ describe('Local SQLite runtime', () => {
       const post = (suffix: string) => request(server).post(projectDetail + suffix).set('Host', 'localhost:5173').set('Origin', env.APP_BASE_URL).set('Cookie', cookies);
       const team = { workstreamLeadId: me.body.user.id, productManagerId: me.body.user.id };
       await post('/team').send(team).expect(409);
+      const replacements = await request(server).get(projectDetail + '/replacement-candidates').set('Host', 'localhost:5173').set('Cookie', cookies).expect(200);
+      expect(replacements.body.items).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: me.body.user.id })]));
+      await post('/replace-lead').send({ leadId: me.body.user.id }).expect(400);
       const confirmed = await post('/confirm-lead').expect('X-BR-ID', 'BR-060').expect(201);
       expect(confirmed.body.workflowStage).toBe('projectTeam');
       await post('/confirm-lead').expect(409);

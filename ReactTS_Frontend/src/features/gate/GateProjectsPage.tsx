@@ -9,7 +9,7 @@ import { useTraceStore } from '../traceability/trace-store'
 import { GateProjectSchema, GateProjectsSchema, GateStaffSchema, type GateProject } from './gate-project.schemas'
 
 const PATH = '/api/v1/dev/gate/projects'
-const KEY = ['gate', 'projects'] as const
+function useGateKey() { return ['gate', 'projects', useMe().user.id] as const }
 
 type InitiationDraft = { title: string; overview: string; portfolio: string }
 type NavigationPrefs = { recent: string[]; favorites: string[]; collapsed: boolean }
@@ -48,6 +48,7 @@ function Trace({ ids }: { ids: string[] }) {
 
 function TeamAssignment({ project }: { project: GateProject }) {
   const client = useQueryClient()
+  const KEY = useGateKey()
   const [workstreamLeadId, setWorkstream] = useState('')
   const [productManagerId, setProduct] = useState('')
   const staff = useQuery({ queryKey: [...KEY, project.id, 'staff'], queryFn: () => api(PATH + '/' + project.id + '/staff', { schema: GateStaffSchema }) })
@@ -71,10 +72,18 @@ function TeamAssignment({ project }: { project: GateProject }) {
 
 function ProjectReference({ project }: { project: GateProject }) {
   const client = useQueryClient()
+  const KEY = useGateKey()
   const confirm = useMutation({
     mutationFn: () => api(PATH + '/' + project.id + '/confirm-lead', { method: 'POST', schema: GateProjectSchema }),
     onSuccess: async updated => { client.setQueryData([...KEY, project.id], updated); await client.invalidateQueries({ queryKey: KEY }) },
   })
+  const [replaceMode, setReplaceMode] = useState(false)
+  const [replacement, setReplacement] = useState('')
+  const [staffSearch, setStaffSearch] = useState('')
+  const canConfirm = project.canConfirmLead ?? true
+  const canAssign = project.canAssignTeam ?? true
+  const candidates = useQuery({ queryKey: [...KEY, project.id, 'replacement-candidates'], queryFn: () => api(PATH + '/' + project.id + '/replacement-candidates', { schema: GateStaffSchema }), enabled: replaceMode && canConfirm && project.workflowStage === 'portfolioLead' })
+  const replaceLead = useMutation({ mutationFn: () => api(PATH + '/' + project.id + '/replace-lead', { method: 'POST', schema: GateProjectSchema, body: { leadId: replacement } }), onSuccess: async updated => { setReplaceMode(false); client.setQueryData([...KEY, project.id], updated); await client.invalidateQueries({ queryKey: KEY }) } })
   const [referenceStage, setReferenceStage] = useState<number | null>(null)
   const currentStage = project.workflowStage === 'portfolioLead' ? 1 : project.workflowStage === 'projectTeam' ? 2 : 3
   const shownStage = referenceStage ?? currentStage
@@ -90,23 +99,33 @@ function ProjectReference({ project }: { project: GateProject }) {
         </li>)}
     </ol>
     {isReference && <PageMessage variant="informative" title={STAGE_NAMES[shownStage] + ' is available for reference only.'} />}
-    {isReference && shownStage === 1 && <p>Portfolio Lead: Initiator confirmed.</p>}
+    {isReference && shownStage === 1 && <p>Portfolio Lead: {project.leadIsInitiator === false ? 'Replacement assigned' : 'Initiator confirmed'}.</p>}
     {isReference && shownStage === 2 && <dl><dt>Workstream Lead ID</dt><dd>{project.workstreamLeadId}</dd><dt>Product Manager ID</dt><dd>{project.productManagerId}</dd></dl>}
     <dl className="grid gap-3 md:grid-cols-2">
       <div><dt className="font-semibold">Portfolio</dt><dd>{project.portfolio}</dd></div>
       <div><dt className="font-semibold">Initiative Origin</dt><dd>{project.origin}</dd></div>
       <div><dt className="font-semibold">Submitted at (Malaysia time)</dt><dd>{new Intl.DateTimeFormat('en-MY', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date(project.submittedAt))}</dd></div>
-      <div><dt className="font-semibold">Portfolio Lead</dt><dd>{project.workflowStage === 'portfolioLead' ? 'Initiator proposed; confirmation pending' : 'Initiator confirmed'}</dd></div>
+      <div><dt className="font-semibold">Portfolio Lead</dt><dd>{project.workflowStage === 'portfolioLead' ? 'Initiator proposed; confirmation pending' : project.leadIsInitiator === false ? 'Replacement assigned' : 'Initiator confirmed'}</dd></div>
       <div className="md:col-span-2"><dt className="font-semibold">Project Overview</dt><dd className="whitespace-pre-wrap break-words">{project.overview}</dd></div>
     </dl>
-    {!isReference && project.workflowStage === 'portfolioLead' && <section className="flex flex-col gap-3">
+    {!isReference && canConfirm && project.workflowStage === 'portfolioLead' && <section className="flex flex-col gap-3">
       <h3 className="heading-4">Portfolio Lead Assignment</h3>
       <Trace ids={['BR-060', 'COC-2675', 'COC-2677']} />
-      <Button loading={confirm.isPending} onClick={() => confirm.mutate()}>I will remain as Portfolio Lead</Button>
+      <Button loading={confirm.isPending} disabled={replaceLead.isPending} onClick={() => confirm.mutate()}>I will remain as Portfolio Lead</Button>
       {confirm.isError && <PageMessage variant="error" title="Lead confirmation failed" />}
-      <PageMessage variant="warning" title="Replacement Portfolio Lead requires approved routing and notification configuration." />
+      <Button variant="secondary" disabled={confirm.isPending || replaceLead.isPending} onClick={() => setReplaceMode(!replaceMode)} aria-expanded={replaceMode}>Assign another Portfolio Lead</Button>
+      {replaceMode && <>
+        <TextField label="Search active staff" value={staffSearch} onChange={e => setStaffSearch(e.target.value)} />
+        <Dropdown label="Replacement Portfolio Lead" required value={replacement} options={(candidates.data?.items ?? []).filter(user => user.name.toLowerCase().includes(staffSearch.toLowerCase())).map(user => ({ value: user.id, label: user.name }))} onValueChange={setReplacement} disabled={!candidates.isSuccess || replaceLead.isPending} />
+        {candidates.isError && <PageMessage variant="error" title="Unable to load replacement candidates" />}
+        {candidates.isSuccess && candidates.data.items.length === 0 && <PageMessage variant="warning" title="No other authorized synthetic staff available in this environment" />}
+        <PageMessage variant="informative" title="Synthetic assignment only. Email notifications are not enabled; the replacement must sign in separately." />
+        <Button loading={replaceLead.isPending} disabled={!replacement || !candidates.isSuccess || confirm.isPending} onClick={() => replaceLead.mutate()}>Assign Portfolio Lead</Button>
+        {replaceLead.isError && <PageMessage variant="error" title="Replacement assignment failed" />}
+      </>}
     </section>}
-    {!isReference && project.workflowStage === 'projectTeam' && <TeamAssignment key={project.id} project={project} />}
+    {!isReference && canAssign && project.workflowStage === 'projectTeam' && <TeamAssignment key={project.id} project={project} />}
+    {!isReference && project.workflowStage === 'projectTeam' && !canAssign && <PageMessage variant="informative" title="Awaiting team assignment by the assigned Portfolio Lead" />}
     {!isReference && project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" /><PageMessage variant="warning" title="Architecture workshop and draft preparation are not yet available." /></>}
   </section>
 }
@@ -116,6 +135,7 @@ function ProjectSubmission({ draft, onDraft, saved, onSubmitted, onSubmitting }:
   onSubmitted: (id: string) => void; onSubmitting: (pending: boolean) => void
 }) {
   const client = useQueryClient()
+  const KEY = useGateKey()
   const { title, overview, portfolio } = draft
   const submit = useMutation({
     mutationFn: () => api(PATH, { method: 'POST', schema: GateProjectSchema, body: { title, overview, portfolio, origin: 'New Initiative' } }),
@@ -143,7 +163,9 @@ function ProjectSubmission({ draft, onDraft, saved, onSubmitted, onSubmitting }:
 /** Persistent development business slice, not a completed GATE workflow. */
 export function GateProjectsPage() {
   const me = useMe()
-  const authorized = canViewBrTracker(me)
+  const canInitiate = canViewBrTracker(me)
+  const authorized = canInitiate || (import.meta.env.VITE_SQLITE_LOCAL_DEV === 'true' && me.authMethod === 'session' && !me.user.isExternal && me.user.email.endsWith('@example.invalid'))
+  const KEY = useGateKey()
   const storageKey = 'techcockpit:gate:' + location.pathname + ':' + me.user.id
   const [draft, setDraft] = useState(() => authorized ? readLocal(storageKey + ':draft', emptyDraft, isDraft) : emptyDraft)
   const [saved, setSaved] = useState(true)
@@ -168,7 +190,7 @@ export function GateProjectsPage() {
   const items = projects.data?.items ?? []
   const visible = new Set(items.map(project => project.id))
   const recentIds = [...new Set(prefs.recent.filter(id => visible.has(id)))].slice(0, 3)
-  const actionable = items.filter(project => project.workflowStage === 'portfolioLead' || project.workflowStage === 'projectTeam')
+  const actionable = items.filter(project => (project.workflowStage === 'portfolioLead' && (project.canConfirmLead ?? true)) || (project.workflowStage === 'projectTeam' && (project.canAssignTeam ?? true)))
   const query = search.trim().toLowerCase()
   const source = queueOnly ? actionable : viewAll || query ? items : recentIds.map(id => items.find(project => project.id === id)!)
   const filtered = source.filter(project => (project.id + ' ' + project.title).toLowerCase().includes(query))
@@ -190,8 +212,8 @@ export function GateProjectsPage() {
       <aside className="flex flex-col gap-3 rounded-card border border-divider-default p-4" aria-label="Project navigation">
         <Button variant="secondary" onClick={() => updatePrefs({ ...prefs, collapsed: !prefs.collapsed })} aria-expanded={!prefs.collapsed}>{prefs.collapsed ? 'Expand My Projects' : 'Collapse My Projects'}</Button>
         <TextField label="Search projects" value={search} onChange={event => setSearch(event.target.value)} />
-        <Button onClick={newProject} disabled={submitting}>Initiate New Project</Button>
-        <p className="text-sm text-text-subdued">Start a project request</p>
+        {canInitiate && <><Button onClick={newProject} disabled={submitting}>Initiate New Project</Button>
+        <p className="text-sm text-text-subdued">Start a project request</p></>}
         {!prefs.collapsed && <>
         <Button variant="secondary" disabled={submitting} onClick={() => { setQueueOnly(true); setViewAll(false); setSearch('') }} aria-pressed={queueOnly}>My Work Queue ({actionable.length})</Button>
         <h2 className="heading-3">My Projects</h2>
@@ -209,7 +231,7 @@ export function GateProjectsPage() {
         </>}
       </aside>
       <div className="min-w-0">
-        {!selected ? <ProjectSubmission draft={draft} onDraft={updateDraft} saved={saved} onSubmitting={setSubmitting} onSubmitted={id => { updateDraft(emptyDraft); updatePrefs({ ...prefs, recent: [id, ...prefs.recent.filter(old => old !== id)].slice(0, 100) }); setParams({ project: id }) }} /> :
+        {!selected ? (canInitiate ? <ProjectSubmission draft={draft} onDraft={updateDraft} saved={saved} onSubmitting={setSubmitting} onSubmitted={id => { updateDraft(emptyDraft); updatePrefs({ ...prefs, recent: [id, ...prefs.recent.filter(old => old !== id)].slice(0, 100) }); setParams({ project: id }) }} /> : <PageMessage variant="informative" title="Select an assigned project" />) :
           detail.isPending ? <p role="status">Loading project…</p> :
           detail.isError ? <><PageMessage variant="error" title="Project unavailable" /><Button variant="secondary" onClick={() => void detail.refetch()}>Retry</Button></> :
           detail.data && <ProjectReference key={detail.data.id} project={detail.data} />}

@@ -23,6 +23,12 @@
 - Synthetic SQLite: confirm the proposed Technology initiator, assign both required active synthetic staff roles using the existing BR-060 policy, and record both changes atomically with audit entries. Stage progression is conditional and duplicate actions rejected. UI and API trace links added for COC-2675, COC-2677, COC-2680 and COC-2681.
 - Replacement lead, real staff mapping, nine portfolio routes and notifications remain blocked. No approval or completion checkbox changed. Hosted integration verification pending for this commit.
 
+## Implementation-first increment — replacement leadership
+
+- COC-2675 / COC-2677: synthetic server-side replacement candidate search and transactional assignment with audit record. Only the current initiator can replace the pending Technology lead; after handoff only the assigned lead may assign the team. Existing active-staff and disputed segregation policy retained.
+- Synthetic participant list/read scope and session checks; real staff, live notifications, non-Technology routing and production RBAC remain pending. The browser edition returns no replacement candidates because it has no second authenticated session.
+- Local UI supports selection and explicit notification limitation; separate staff session provisioning and end-to-end verification remain outstanding. Regression cases prepared, not executed; no Jira checkbox changed.
+
 ## Completion status
 
 | Metric | Count |

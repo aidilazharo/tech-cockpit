@@ -1,0 +1,52 @@
+import { Controller, Get, Post, Res } from '@nestjs/common';
+import { ApiExcludeController } from '@nestjs/swagger';
+import type { Response } from 'express';
+import { ZodBody, ZodParam } from '../../common/zod/index.js';
+import { AuditResource, Authenticated, CurrentPrincipal } from '../access/decorators.js';
+import type { Principal } from '../access/principal.js';
+import type { GateProject } from './gate-project.entity.js';
+import { GateProjectIdSchema, GateSubmissionSchema, type GateSubmission } from './gate-project.schemas.js';
+import { GateProjectsService } from './gate-projects.service.js';
+
+function view(project: GateProject) {
+  return { id: project.id, title: project.title, overview: project.overview, portfolio: project.portfolio,
+    origin: project.origin, submittedAt: project.submittedAt, projectStatus: project.projectStatus, workflowStage: project.workflowStage };
+}
+function trace(response: Response, br: string, jira: string) {
+  response.set('Cache-Control', 'no-store');
+  response.set('X-BR-ID', br);
+  response.set('X-JIRA-IDs', jira);
+  response.set('X-Traceability-Status', 'partial-business-implementation');
+}
+
+/** SQLite development routes only, registered in SqliteDevModule. */
+@ApiExcludeController()
+@AuditResource('gate-project')
+@Controller({ path: 'dev/gate/projects', version: '1' })
+export class GateProjectsController {
+  constructor(private readonly projects: GateProjectsService) {}
+
+  @Get()
+  @Authenticated('List own synthetic GATE projects')
+  async list(@CurrentPrincipal() principal: Principal, @Res({ passthrough: true }) res: Response) {
+    const projects = await this.projects.list(principal);
+    trace(res, 'BR-058', 'COC-2658, COC-2660');
+    return { items: projects.map(view) };
+  }
+
+  @Get(':id')
+  @Authenticated('Read own submitted synthetic GATE project')
+  async get(@CurrentPrincipal() principal: Principal, @ZodParam('id', GateProjectIdSchema) id: string, @Res({ passthrough: true }) res: Response) {
+    const project = await this.projects.get(principal, id);
+    trace(res, 'BR-058', 'COC-2658, COC-2660');
+    return view(project);
+  }
+
+  @Post()
+  @Authenticated('Submit a synthetic Technology project with verified route')
+  async submit(@CurrentPrincipal() principal: Principal, @ZodBody(GateSubmissionSchema) body: GateSubmission, @Res({ passthrough: true }) res: Response) {
+    const project = await this.projects.submit(principal, body);
+    trace(res, 'BR-059', 'COC-2666, COC-2669');
+    return view(project);
+  }
+}

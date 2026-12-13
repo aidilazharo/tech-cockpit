@@ -18,6 +18,13 @@
 - 2 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## Development update — functional SQLite initiation slice
+
+- BR-059 / COC-2666, COC-2669: authenticated synthetic development Technology New Initiative submission, permanent yearly project ID, persisted project record, Initiation & Planning status, proposed initiator as Portfolio Lead, and atomic submission audit. BR-058 list/read endpoint is included as a dependency.
+- Non-Technology portfolio routing and Strategy Plan Y2027 remain blocked until approved master data and mappings are configured; no notification, full assignment, or production authorization is claimed.
+- Explicit additive SQLite schema migration from version 1 to version 2; existing database retained. PostgreSQL runtime and entities unchanged.
+- Source and tests: `NestJS_Backend/src/modules/gate/gate-project*.ts`. Hosted tests pending. No completion checkbox changed.
+
 ## Completion status
 
 | Metric | Count |

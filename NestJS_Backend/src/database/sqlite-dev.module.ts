@@ -2,6 +2,8 @@ import { EntityManager as CoreEntityManager } from '@mikro-orm/core';
 import { EntityManager as PostgreSqlEntityManager } from '@mikro-orm/postgresql';
 import { Global, Module } from '@nestjs/common';
 import { SqliteDevLoginController } from '../modules/auth/sqlite-dev-login.controller.js';
+import { GateProjectsController } from '../modules/gate/gate-projects.controller.js';
+import { GateProjectsService } from '../modules/gate/gate-projects.service.js';
 import { TraceabilityController } from '../modules/traceability/traceability.controller.js';
 
 /** Only imported by the opt-in SQLite runtime. Existing services inject the PG
@@ -10,8 +12,8 @@ import { TraceabilityController } from '../modules/traceability/traceability.con
  */
 @Global()
 @Module({
-  controllers: [SqliteDevLoginController, TraceabilityController],
-  providers: [{ provide: PostgreSqlEntityManager, useExisting: CoreEntityManager }],
+  controllers: [SqliteDevLoginController, TraceabilityController, GateProjectsController],
+  providers: [GateProjectsService, { provide: PostgreSqlEntityManager, useExisting: CoreEntityManager }],
   exports: [PostgreSqlEntityManager],
 })
 export class SqliteDevModule {}

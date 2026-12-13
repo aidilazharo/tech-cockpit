@@ -4,6 +4,8 @@ import { MikroORM, SqliteDriver } from '@mikro-orm/sql';
 import { SqliteDialect } from 'kysely';
 import type { Env } from '../config/env.js';
 import { ENTITIES } from './entities.js';
+import { GateProject } from '../modules/gate/gate-project.entity.js';
+import { migrateGateSqlite } from './gate-sqlite-migration.js';
 import { SQLITE_APPLICATION_CONSTRAINTS, SQLITE_CONNECTION_PRAGMAS } from './sqlite-constraints.js';
 import { Role } from '../modules/access/role.entity.js';
 import { RoleAssignment } from '../modules/access/role-assignment.entity.js';
@@ -11,7 +13,7 @@ import { User } from '../modules/identity/user.entity.js';
 import { SadDiagramDefaults } from '../modules/sad/sad.entities.js';
 
 export const SQLITE_DEV_USERNAME = 'sqlite-dev-admin';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 /** Per-connection setup, including REPLACE protection for audit rows. */
 export function buildDevRuntimeSqliteConfig(env: Env) {
@@ -44,7 +46,7 @@ export function buildDevRuntimeSqliteConfig(env: Env) {
       }
     },
   });
-  return { driver: SqliteDriver, dbName: filename, driverOptions: dialect, schema: 'main', entities: ENTITIES };
+  return { driver: SqliteDriver, dbName: filename, driverOptions: dialect, schema: 'main', entities: [...ENTITIES, GateProject] };
 }
 
 /** Initialize exactly one synthetic development database. Never alter an existing unknown schema.
@@ -87,7 +89,8 @@ export async function prepareDevRuntimeSqlite(env: Env): Promise<void> {
       await connection.execute('PRAGMA user_version = 1');
     }
     const version = await connection.execute<{ user_version: number }[]>('PRAGMA user_version');
-    if (version[0]?.user_version !== SCHEMA_VERSION) {
+    if (version[0]?.user_version === 1) await migrateGateSqlite(orm.em.fork());
+    else if (version[0]?.user_version !== SCHEMA_VERSION) {
       throw new Error('Unrecognized SQLite development database version; no automatic migration or reset');
     }
     const integrity = await connection.execute<{ integrity_check: string }[]>('PRAGMA integrity_check');

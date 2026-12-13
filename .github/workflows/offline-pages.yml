@@ -46,6 +46,15 @@ jobs:
           test -s docs/offline/index.html
           test -s docs/offline/sqlite/sql-wasm.wasm
           test -s docs/offline/sw.js
+      - name: Test browser offline and SQLite persistence
+        working-directory: ReactTS_Frontend
+        run: |
+          npx playwright install --with-deps chromium
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory ../docs &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..30}; do curl --fail --silent http://127.0.0.1:4173/offline/ >/dev/null && break; sleep 1; done
+          node scripts/test-offline-pages.mjs
       - name: Save generated offline copy in development/docs
         run: |
           git config user.name 'github-actions[bot]'

@@ -12,9 +12,9 @@ const hash = createHash('sha256')
 for (const file of files) hash.update(relative(root,file)).update(await readFile(file))
 const cache = 'tc-offline-'+hash.digest('hex').slice(0,20)
 const manifest = files.map(p=>'./'+relative(root,p).replaceAll('\\','/'))
-await writeFile(join(root,'sw.js'),`const CACHE = ${JSON.stringify(cache)}, ASSETS = ${JSON.stringify(manifest)};
-self.addEventListener('install', event => event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(ASSETS);await self.skipWaiting()})()));
-self.addEventListener('activate', event => event.waitUntil((async()=>{await self.clients.claim()})()));
+await writeFile(join(root,'sw.js'),`const PREFIX = 'tc-offline:' + self.registration.scope + ':';\nconst CACHE = PREFIX + ${JSON.stringify(cache)}, ASSETS = ${JSON.stringify(manifest)};
+self.addEventListener('install', event => event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(ASSETS)})()));
+self.addEventListener('activate', event => event.waitUntil((async()=>{for(const name of await caches.keys())if(name.startsWith(PREFIX)&&name!==CACHE)await caches.delete(name);await self.clients.claim()})()));
 self.addEventListener('fetch', event => {
   const url=new URL(event.request.url), scope=new URL(self.registration.scope);
   if(event.request.method!=='GET'||url.origin!==scope.origin||!url.pathname.startsWith(scope.pathname))return;

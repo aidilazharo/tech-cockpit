@@ -1,10 +1,10 @@
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createHashRouter, Link, Outlet, RouterProvider } from 'react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createQueryClient } from '../lib/query-client'
 import { setOfflineTransport } from '../lib/api'
-import { useAuthStore, type Me } from '../auth/auth-store'
+import { useAuthStore } from '../auth/auth-store'
 import { ThemeController } from '../theme/ThemeController'
 import { Brand } from '../app-shell/Brand'
 import { SideNav } from '../app-shell/SideNav'
@@ -32,14 +32,21 @@ function Shell({ download }: { download: () => Promise<void> }) {
     <div role="note" className="border-b border-divider-default p-3 text-sm font-semibold">OFFLINE EDITION · SYNTHETIC DATA ONLY · Not connected to AIA systems. Do not enter real business or personal data. {status}</div>
     <div className="flex flex-col md:flex-row">
       <nav aria-label="Offline navigation" className="shrink-0 border-b border-divider-default md:w-60 md:border-r"><SideNav /></nav>
-      <main className="mx-auto flex w-full min-w-0 max-w-480 flex-col gap-6 p-4 md:p-8"><Outlet context={syntheticMe as Me} /></main>
+      <main className="mx-auto flex w-full min-w-0 max-w-480 flex-col gap-6 p-4 md:p-8"><Outlet context={syntheticMe} /></main>
     </div>
   </div>
 }
 function Welcome() {
+  const [cacheStatus, setCacheStatus] = useState('Preparing offline cache…')
+  useEffect(() => {
+    let active = true
+    if (!('serviceWorker' in navigator)) { setCacheStatus('Offline cache unavailable in this browser.'); return }
+    navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { if (active) setCacheStatus('Offline cache ready. You can disconnect the network.') }).catch(() => { if (active) setCacheStatus('Offline cache unavailable. Keep this page open or reconnect.') })
+    return () => { active = false }
+  }, [])
   return <><h1 className="heading-1">Tech Cockpit — Offline edition</h1>
     <p>PMO Tools and Tech Control Tower use the existing development screens and a browser-local SQLite database. After the offline cache is ready, this site works without the network.</p>
-    <p id="offline-cache-status" role="status">Preparing offline cache…</p>
+    <p id="offline-cache-status" role="status">{cacheStatus}</p>
     <p>Projects and commentary are stored on this browser only. Export a SQLite copy for backup. Clearing site data removes local records. No live authentication, approvals, TRM, SAD, vendor management, notifications or external integration is available in this edition.</p>
     <Link className="text-text-link underline" to="/dev/gate/projects">Open My Projects</Link>
     <Link className="text-text-link underline" to="/dev/tct/tech-to-enterprise">Open Tech-to-Enterprise View</Link></>
@@ -59,16 +66,4 @@ export async function startOffline() {
     { path: '*', element: <><h1 className="heading-1">Not available offline</h1><Link to="/">Return home</Link></> },
   ] }])
   createRoot(document.getElementById('root')!).render(<QueryClientProvider client={createQueryClient()}><ThemeController /><RouterProvider router={router} /></QueryClientProvider>)
-  if ('serviceWorker' in navigator) {
-    try {
-      await navigator.serviceWorker.register('./sw.js')
-      await navigator.serviceWorker.ready
-      sessionStorage.setItem('tc-offline-cache', 'ready')
-      const status = document.getElementById('offline-cache-status')
-      if (status) status.textContent = 'Offline cache ready. You can disconnect the network.'
-    } catch {
-      const status = document.getElementById('offline-cache-status')
-      if (status) status.textContent = 'Offline cache unavailable. Keep this page open or reconnect.'
-    }
-  }
 }

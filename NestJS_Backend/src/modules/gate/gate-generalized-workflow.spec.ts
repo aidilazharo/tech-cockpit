@@ -3,6 +3,7 @@ import { ApprovalData, CostRow, RecurringRow } from './gate-draft.schemas.js';
 import { costValue,implementationTotals,projections,rollingLabels } from './gate-finance.js';
 import { WorkflowState,transition,returnedChangesAllowed,stageFor,type WorkflowAction,type WorkflowState as State } from './gate-workflow.js';
 import { activeCentre,syntheticCentres,syntheticArchitecture } from './gate-reference.js';
+import { nextNotice } from './gate-notifications.js';
 import { GovernanceConfig,actorActions,governanceRead } from './gate-governance.js';
 
 const actor='00000000-0000-4000-8000-000000000001';
@@ -19,6 +20,17 @@ function next(state:State|null,action:WorkflowAction['action'],extra:Partial<Wor
 function submitted(draft=saved){return next(null,'submit',{draftRevision:draft.revision,architectureConfirmed:true},draft);}
 
 describe('PMO generalized financial and workflow integration',()=>{
+ it('generates one initial preview then reminders at two Malaysia calendar days, stopping after decision',()=>{
+  const project={id:'TECH-2026-000001',title:'Synthetic',portfolio:'Technology',proposedLeadId:actor,workstreamLeadId:actor,productManagerId:actor};
+  const state=submitted(),first=nextNotice(project,state,ea,[],new Date(at))!;
+  expect(first.stage).toBe('EA');expect(first.status).toBe('simulated-not-sent');
+  expect(nextNotice(project,state,ea,[first],new Date('2026-12-14T10:00:00Z'))).toBeNull();
+  const reminder=nextNotice(project,state,ea,[first],new Date('2026-12-15T10:00:00Z'))!;
+  expect(reminder.kind).toBe('reminder');
+  const exco=next(state,'approve'),second=nextNotice(project,exco,sponsor,[first,reminder],new Date(at))!;
+  expect(second.stage).toBe('EXCO');expect(second.version).toBe(1);
+  expect(nextNotice(project,next(exco,'approve'),sponsor,[second],new Date('2026-12-17T10:00:00Z'))).toBeNull();
+ });
  it('uses explicit billable days/months, excludes intercompany SST, and applies contingency',()=>{
   expect(costValue({...row,method:'Monthly Rate',quantity:2,rate:100,startMonth:'2027-01',endMonth:'2027-03'})).toEqual({base:600,sst:48,total:648});
   expect(costValue({...row,method:'Daily Rate',quantity:2,rate:100,days:3})).toEqual({base:600,sst:48,total:648});

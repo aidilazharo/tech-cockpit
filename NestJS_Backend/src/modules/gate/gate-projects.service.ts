@@ -1,5 +1,5 @@
 import { EntityManager } from '@mikro-orm/postgresql';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Logger, type OnModuleInit, type OnModuleDestroy } from '@nestjs/common';
 import { SQLITE_DEV_USERNAME } from '../../database/sqlite-runtime.js';
 import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
@@ -8,6 +8,7 @@ import { activeCentre,readCentres,syntheticArchitecture } from './gate-reference
 import { GovernanceConfig, actorActions, governanceRead, projectParticipant, teamMember, hasWiderRead, isPmoAdmin } from './gate-governance.js';
 import { WorkflowState, WorkflowError, transition, stageFor, malaysiaDate, returnedChangesAllowed, type WorkflowAction } from './gate-workflow.js';
 import { FX_KEY,FxRates,syntheticRates,invalidFx,type FxWrite } from './gate-fx.js';
+import { NoticeList,nextNotice } from './gate-notifications.js';
 import { GateDraft } from './gate-draft.entity.js';
 import { ApprovalData, InitiationData, type ApprovalWrite, type InitiationWrite } from './gate-draft.schemas.js';
 import { GateProject } from './gate-project.entity.js';
@@ -18,7 +19,12 @@ import { teamAssignmentReady } from './domain/br60-team-assignment.js';
 
 /** Only registered in the opt-in SQLite runtime. All access is scoped to synthetic project participants. */
 @Injectable()
-export class GateProjectsService {
+export class GateProjectsService implements OnModuleInit,OnModuleDestroy {
+  private reminderTimer?:ReturnType<typeof setInterval>;
+  private reminderBusy=false;
+  private readonly logger=new Logger(GateProjectsService.name);
+  onModuleInit(){if(process.env.GATE_SYNTHETIC_REMINDERS==='true'){this.reminderTimer=setInterval(()=>void this.runReminders(),60000);this.reminderTimer.unref();}}
+  onModuleDestroy(){if(this.reminderTimer)clearInterval(this.reminderTimer);}
   constructor(private readonly em: EntityManager) {}
 
   private async authorize(principal: Principal) {
@@ -278,6 +284,38 @@ export class GateProjectsService {
       centres:this.centres().filter(row=>row.active),architecture:syntheticArchitecture(['architectureDiscovery','projectApproval','financialChargeCode'].includes(project.workflowStage))};
   }
 
+  private async recordNotice(em:EntityManager,project:GateProject,state:ReturnType<typeof WorkflowState.parse>,now:Date){
+    const g=this.governance(),candidate=state.step==='EA'?g?.eaId:state.step==='EXCO'?state.versions.at(-1)?.snapshot.sponsor:null;
+    const simulator=process.env.GATE_SYNTHETIC_WORKFLOW==='true'&&teamMember(project,project.initiatorId);
+    const active=await this.activeSyntheticStaff(em);
+    const recipient=state.step==='EA'||state.step==='EXCO'?(simulator?project.initiatorId:candidate??null):null;
+    if(!recipient||!active.some(u=>u.id===recipient)||(!simulator&&state.step==='EXCO'&&!g?.sponsorIds.includes(recipient)))return;
+    const key='notice:'+project.id,row=await em.findOne(GateDraft,{id:key}),items=row?NoticeList.parse(JSON.parse(row.payload)):[];
+    const notice=nextNotice(project,state,recipient,items,now);if(!notice)return;
+    const payload=JSON.stringify([...items,notice]),updatedAt=now.toISOString(),revision=(row?.revision??0)+1;
+    if(row){const changed=await em.nativeUpdate(GateDraft,{id:key,revision:row.revision},{payload,updatedAt,revision});if(changed!==1)throw new ConflictException('Notification ledger changed');}
+    else em.create(GateDraft,{id:key,payload,updatedAt,revision});
+    em.create(AuditLog,{action:'gate.notification.'+notice.kind,actorUserId:null,authMethod:null,resourceType:'gate-project',resourceId:project.id,changes:{after:{stage:notice.stage,version:notice.version,status:notice.status}},metadata:{synthetic:true,recipientId:notice.recipientId,notificationStatus:notice.status}});
+  }
+  private async runReminders(){
+    if(this.reminderBusy)return;this.reminderBusy=true;
+    try{
+      const projects=await this.em.fork().find(GateProject,{workflowStage:'projectApproval'});
+      for(const project of projects){
+        try{await this.em.fork().transactional(async em=>{
+          const current=await em.findOne(GateProject,{id:project.id,workflowStage:'projectApproval'});if(!current)return;
+          const state=await this.workflowState(em,current.id);if(!state)return;
+          await this.recordNotice(em,current,state,new Date());await em.flush();
+        });}catch{this.logger.warn('Synthetic reminder reconciliation failed for a project; retry next interval');}
+      }
+    }catch{this.logger.warn('Synthetic reminder scan failed; retry next interval');}finally{this.reminderBusy=false;}
+  }
+  async notificationDiagnostics(principal:Principal){
+    await this.authorize(principal);if(!this.fxAdmin(principal))throw new ForbiddenException('Restricted synthetic notification diagnostics');
+    const rows=await this.em.fork().find(GateDraft,{id:{$like:'notice:%'}});
+    return {items:rows.flatMap(row=>NoticeList.parse(JSON.parse(row.payload))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))};
+  }
+
   async history(principal: Principal,id:string) {
     await this.get(principal,id);
     const rows=await this.em.fork().find(AuditLog,{resourceId:id,resourceType:{$in:['gate-project','gate-draft']},action:{$like:'gate.%'}},{orderBy:{occurredAt:'asc',id:'asc'},limit:1000});
@@ -333,6 +371,7 @@ export class GateProjectsService {
         const changed=await em.nativeUpdate(GateProject,{id,workflowStage:locked.workflowStage,projectStatus:locked.projectStatus},{workflowStage:stageFor(next),projectStatus:next.step==='Execution'?'Execution':'Initiation & Planning'});
         if(changed!==1)throw new ConflictException('Project changed');
         em.create(AuditLog,{action:'gate.synthetic.'+input.action,actorUserId:principal.user.id,authMethod:principal.auth.method,sessionId:principal.auth.sessionId??null,resourceType:'gate-project',resourceId:id,changes:{before:{step:prior?.step??'Draft',revision:prior?.revision??0},after:{step:next.step,revision:next.revision}},metadata:{synthetic:true,version:next.versions.length,notificationStatus:'not-sent-development-only'}});
+        await this.recordNotice(em,locked,next,now);
         await em.flush();
         return {state:next,canSimulate,allowedActions:actorActions(locked,next,principal.user.id,governance,canSimulate)};
       });

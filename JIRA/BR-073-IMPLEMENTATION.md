@@ -24,6 +24,10 @@
 - Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
 - Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
 
+## Restricted notification diagnostics increment
+
+- Ordinary lifecycle history includes sanitized notification event names, timestamps and version/stage audit data; separate authorized PMO diagnostics display synthetic preview, recipient ID, timestamp and status. No actual email, credentials or delivery success claimed. Tests deferred.
+
 ## Completion status
 
 | Metric | Count |

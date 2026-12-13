@@ -1,6 +1,7 @@
 import { WorkflowAction,WorkflowState,WorkflowError,transition,stageFor,malaysiaDate,actionsForStep,picActions,returnedChangesAllowed } from '../features/gate/gate-workflow'
 import { activeCentre,syntheticCentres,syntheticArchitecture } from '../features/gate/gate-reference'
 import { FX_KEY,FxWrite,FxRates,syntheticRates,invalidFx } from '../features/gate/gate-fx'
+import { NoticeList,nextNotice } from '../features/gate/gate-notifications'
 import { ApprovalData,ApprovalWrite, InitiationWrite } from '../features/gate/gate-draft.schemas'
 import type { Me } from '../auth/auth-store'
 import { GateSubmissionSchema, PORTFOLIOS, nextGateProjectId } from '../../../NestJS_Backend/src/modules/gate/gate-project.schemas'
@@ -45,6 +46,14 @@ function schema(db: Sqlite) {
 }
 function recordEvent(db:Sqlite,id:string,action:string){db.run('INSERT INTO gate_event(projectId,action,actorId,occurredAt) VALUES(?,?,?,?)',[id,action,ADMIN,new Date().toISOString()])}
 function workflowRecord(db:Sqlite,id:string){const row=rows(db,'SELECT payload FROM gate_draft WHERE id=?',['workflow:'+id])[0];return row?WorkflowState.parse(JSON.parse(String(row.payload))):null}
+function recordNotice(db:Sqlite,project:Record<string,Value>,state:ReturnType<typeof WorkflowState.parse>,now:Date){
+ const id=String(project.id),key='notice:'+id,row=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',[key])[0],items=row?NoticeList.parse(JSON.parse(String(row.payload))):[];
+ const notice=nextNotice({id,title:String(project.title),portfolio:String(project.portfolio),proposedLeadId:leadId(project),workstreamLeadId:project.workstreamLeadId?String(project.workstreamLeadId):null,productManagerId:project.productManagerId?String(project.productManagerId):null},state,ADMIN,items,now);
+ if(!notice)return;
+ db.run('INSERT INTO gate_draft VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updatedAt=excluded.updatedAt',[key,JSON.stringify([...items,notice]),Number(row?.revision??0)+1,now.toISOString()]);
+ recordEvent(db,id,'gate.notification.'+notice.kind);
+}
+function runReminders(db:Sqlite){for(const project of rows(db,"SELECT * FROM projects WHERE workflowStage='projectApproval'")){const state=workflowRecord(db,String(project.id));if(state)recordNotice(db,project,state,new Date());}}
 function projectView(db:Sqlite,p:Record<string,Value>){
  const stage=p.workflowStage,ready=['architectureDiscovery','projectApproval','financialChargeCode'].includes(String(stage))
  return GateProjectSchema.parse({...p,portfolioLeadId:leadId(p),canConfirmLead:stage==='portfolioLead',canReplaceLead:stage==='portfolioLead'&&p.portfolio==='Technology',canAssignTeam:stage==='projectTeam',canEditDraft:stage==='architectureDiscovery',leadIsInitiator:leadId(p)===ADMIN,canWorkflowAct:ready&&actionsForStep(workflowRecord(db,String(p.id))?.step??'Draft').length>0})
@@ -69,6 +78,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   const p = url.pathname, method = init.method ?? 'GET'
   const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
   if (p === '/api/v1/me' && method === 'GET') return response(syntheticMe)
+  if(p===GATE+'/notification-diagnostics'&&method==='GET')return response({items:rows(db,"SELECT payload FROM gate_draft WHERE id LIKE 'notice:%'").flatMap(row=>NoticeList.parse(JSON.parse(String(row.payload)))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))})
   if(p===GATE+'/administration'&&method==='GET')return response({staff:STAFF,governance:null,master:{routes:demoOptions.filter(x=>x.portfolio!=='Technology').map(x=>({portfolio:x.portfolio,staffId:DEMO_LEAD})),initiatives:demoOptions.flatMap(x=>x.initiatives.map(i=>({...i,portfolioId:x.portfolio,year:2027,approved:true,mappingVerified:true})))},centres:syntheticCentres(),mode:'synthetic-configuration'})
   if(p===GATE+'/fx-rates'){
     const current=fxRecord(db);if(method==='GET')return response({...current,canEdit:true});
@@ -129,6 +139,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
       db.run('UPDATE projects SET workflowStage=?,projectStatus=? WHERE id=?',[stageFor(next),next.step==='Execution'?'Execution':'Initiation & Planning',id])
       db.run('INSERT INTO gate_draft_audit(draftId,actorId,revision,updatedAt) VALUES(?,?,?,?)',[key,ADMIN,next.revision,at])
       recordEvent(db,id,'gate.synthetic.'+WorkflowAction.parse(body).action)
+      recordNotice(db,project,next,now)
       return response({state:next,canSimulate:true,allowedActions:[...actionsForStep(next.step),...picActions(next)]})
     }
     if(action==='draft'&&method==='GET'&&['projectApproval','financialChargeCode'].includes(String(project.workflowStage))){const v=workflowRecord(db,id)?.versions.at(-1);if(v)return response({revision:v.draftRevision,updatedAt:v.submittedAt,data:v.snapshot})}
@@ -222,7 +233,9 @@ export async function openOfflineDatabase() {
       }
     })
   }
-  await transact(true,()=>undefined)
+  await transact(true,runReminders)
+  const reminderTimer=window.setInterval(()=>{void transact(true,runReminders).catch(()=>{/* Retry on next interval; no email sent. */})},60000)
+  window.addEventListener('pagehide',()=>window.clearInterval(reminderTimer),{once:true})
   return {
     request: async (path: string, init: RequestInit) => {
       try { return await transact((init.method ?? 'GET')!=='GET', db=>dispatch(db,path,init)) }

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { useQuery,useMutation,useQueryClient } from '@tanstack/react-query'
 import { Button,PageMessage,TextField,Textarea,Tag } from '../../components/qi'
 import { api } from '../../lib/api'
@@ -20,13 +21,18 @@ export function GateWorkflowPanel({project,readOnly=false}:{project:GateProject;
  const [reason,setReason]=useState(''),[start,setStart]=useState(''),[end,setEnd]=useState(''),[centre,setCentre]=useState(''),[capex,setCapex]=useState(''),[opex,setOpex]=useState(''),[note,setNote]=useState(''),[started,setStarted]=useState(false)
  const [sections,setSections]=useState<ReturnSection[]>([...RETURN_SECTIONS])
  const [pic,setPic]=useState<Record<string,string>>({})
+ const [params,setParams]=useSearchParams()
  const state=query.data?.state
  if(query.isError)return <PageMessage variant="error" title="Unable to read workflow"/>
  if(!state)return null
- const locked=state.versions[state.versions.length-1],disabled=readOnly||!query.data?.allowedActions.some(name=>name!=='assign-pic')||action.isPending
- function act(name:WorkflowAction['action'],extra:Partial<WorkflowAction>={}){if(readOnly||action.isPending||!query.data?.allowedActions.includes(name))return;action.mutate({revision:state!.revision,action:name,...extra})}
+ const locked=state.versions[state.versions.length-1]
+ const linked=params.has('approvalVersion')||params.has('approvalStep')||params.has('approvalRevision')
+ const staleLink=linked&&(params.get('approvalVersion')!==String(locked?.number)||params.get('approvalStep')!==state.step||params.get('approvalRevision')!==String(state.revision))
+ const disabled=readOnly||staleLink||!query.data?.allowedActions.some(name=>name!=='assign-pic')||action.isPending
+ function act(name:WorkflowAction['action'],extra:Partial<WorkflowAction>={}){if(readOnly||staleLink||action.isPending||!query.data?.allowedActions.includes(name))return;action.mutate({revision:state!.revision,action:name,...extra})}
  return <section className="flex flex-col gap-3 rounded-card border border-divider-default p-4">
  <h3 className="heading-3">Project Approval &amp; Finance</h3>
+ {staleLink&&<><PageMessage variant="warning" title="This approval link is outdated. No action can be recorded from it."/><Button variant="secondary" onClick={()=>setParams({project:project.id})}>Open current project separately</Button></>}
  <PageMessage variant="warning" title={query.data?.canSimulate?'Single-session synthetic workflow: decisions simulated by the development account; no official approvals or emails.':'Synthetic role-scoped workflow: actions require assigned development staff sessions; no official approvals or emails.'}/>
  {trace&&<div className="flex flex-wrap gap-2">{['BR-068','BR-069','BR-070','BR-071','BR-072','BR-073'].map(id=><Tag key={id}>{id}</Tag>)}</div>}
  <Tag>{state.step==='EA'||state.step==='EXCO'?'Pending Approval · '+state.step:state.step==='Date Confirmation'?'Pending Date Confirmation':state.step==='Finance'?'Pending Finance Action':state.step}</Tag><p>Permanent Project ID: {project.id}</p>

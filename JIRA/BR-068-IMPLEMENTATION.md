@@ -24,6 +24,10 @@
 - Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
 - Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
 
+## Synthetic notification and reminder increment
+
+- Render version-linked EA/EXCO subjects and high-level package preview, including retained EA decision attribution. Store initial and two-calendar-day reminder events with no actual email sending. Current-stage checks stop reminders after decisions; browser reconciles while open, optional server interval via GATE_SYNTHETIC_REMINDERS=true. Authenticated review route carries current version/stage/revision and stale UI links are disabled; backend action revision and actor checks remain authoritative. Test cases authored, not run. Real email transport and deployed scheduler reliability remain pending.
+
 ## Completion status
 
 | Metric | Count |

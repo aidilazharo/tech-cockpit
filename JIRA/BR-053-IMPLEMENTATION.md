@@ -24,6 +24,10 @@
 - Source: uploaded TCT BR Flow pages 1–6; existing AIA Qi components retained. No invented business KPI values. Synthetic administrator only; full production/domain permissions, publication, official configuration, acceptance and QA/UAT remain pending.
 - Backend: `NestJS_Backend/src/modules/tct/tct-commentary*.ts`; frontend: `ReactTS_Frontend/src/features/tct/TctReportingPage.tsx`. Hosted verification pending; no completion checkbox changed.
 
+## WIP integration increment
+
+- COC-2611/2612: account-specific shared reporting context for TCT views, validated against server reference lists. Existing synthetic baseline retained. Formal verification deferred; enterprise function-group mapping remains unapproved.
+
 ## Completion status
 
 | Metric | Count |

@@ -10,15 +10,16 @@ import { useTraceStore } from '../traceability/trace-store'
 import { NoteSchema, NotesSchema, OptionsSchema, type Context, type ReportingOptions } from './tct-reporting.schemas'
 
 import { ReportingFilters, contextAvailable } from './ReportingFilters'
+import { useTctReportingContext } from './reporting-context'
 
 const PATH = '/api/v1/dev/tct/commentary'
 const KEY = ['tct', 'commentary'] as const
 type Editing = { context: Context; section: string; card: string; label: string; text: string; revision: number }
 
-function Dashboard({ options }: { options: ReportingOptions }) {
+function Dashboard({ options, userId }: { options: ReportingOptions; userId: string }) {
   const client = useQueryClient()
   const trace = useTraceStore(state => state.enabled)
-  const [context, setContext] = useState<Context>(options.baseline)
+  const [context, setContext] = useTctReportingContext(userId, options)
   const [editing, setEditing] = useState<Editing | null>(null)
   const valid = contextAvailable(context, options)
   const queryKey = [...KEY, context] as const
@@ -84,6 +85,6 @@ export function TctReportingPage() {
     <PageMessage variant="informative" title="Development environment: synthetic commentary only." />
     {options.isPending && <p role="status">Loading reporting options…</p>}
     {options.isError && <PageMessage variant="error" title="Reporting configuration unavailable" action={<Button variant="tertiary" onClick={() => void options.refetch()}>Retry</Button>} />}
-    {options.data && <Dashboard options={options.data} />}
+    {options.data && me && <Dashboard key={me.user.id} userId={me.user.id} options={options.data} />}
   </>
 }

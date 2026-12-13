@@ -32,3 +32,16 @@ Developers can import openDevSqlite and DevFixture in tests to persist synthetic
 ## Verification status
 
 The repository dependency lock already includes @mikro-orm/sql 7.2.5; the direct dependency is pinned to that version. The MikroORM API is based on https://mikro-orm.io/docs/usage-with-sqlite. Dependency installation and actual MikroORM/Vitest tests could not be run in the current network-restricted authoring environment. Native SQLite engine availability is not evidence that the ORM or full application works. All Jira completion states are unchanged. Work-in-progress integration only.
+
+## Hosted validation and runtime setup
+
+Use the existing root .nvmrc (Node 24). On a workstation with nvm and registry access, from the repository root:
+
+    nvm install
+    nvm use
+    cd NestJS_Backend
+    npm ci --include=dev
+    npm run db:sqlite -- smoke
+    npm run db:sqlite -- prepare
+
+The release branch enables the existing Production readiness checks workflow on pushes, with a separate Node 24 SQLite job that installs the locked dependencies, exercises both fixture commands, runs the SQLite and driver-selector tests (including file persistence) and typechecks the backend. The ordinary backend PostgreSQL and frontend jobs retain all existing lint, coverage, security and browser-test gates. It does not deploy or change databases on the droplet. See the Actions run for the exact commit; queued or failed jobs do not establish success. Full HTTP SQLite support remains blocked on the compatibility/security work above.

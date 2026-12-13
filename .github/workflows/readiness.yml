@@ -2,7 +2,7 @@ name: Production readiness checks
 
 on:
   push:
-    branches: [development, main]
+    branches: [development, main, release]
   pull_request:
     branches: [development, main]
   workflow_dispatch:
@@ -15,6 +15,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  sqlite:
+    # Independent of PostgreSQL and full-app coverage: validate the local fixture driver first.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: NestJS_Backend
+    env:
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: NestJS_Backend/package-lock.json
+      - name: Verify Node and SQLite
+        run: |
+          node --version
+          npm --version
+          node --input-type=module -e "import { DatabaseSync } from 'node:sqlite'; const db = new DatabaseSync(':memory:'); console.log(db.prepare('select sqlite_version() as version').get()); db.close();"
+      - run: npm ci --include=dev
+      - run: npm run db:sqlite -- smoke
+      - run: npm run db:sqlite -- prepare
+      - name: Run SQLite and driver selection tests
+        run: npx --no-install vitest run --project unit src/database/dev-sqlite.spec.ts src/config/db-driver.spec.ts
+      - run: npm run typecheck
+
   backend:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

@@ -83,3 +83,21 @@
     }
   }
 }
+
+/* Development provenance annotation, not a change to generated Qi design tokens.
+   Apply only to explicitly BR-related menus and titles. Independent of the
+   BR/JIRA diagnostic switch; a lighter blue preserves contrast in dark mode. */
+:root {
+  --br-change-title-color: #153e75;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --br-change-title-color: #93c5fd;
+  }
+}
+:root[data-theme='dark'] {
+  --br-change-title-color: #93c5fd;
+}
+.br-change-title {
+  color: var(--br-change-title-color);
+}

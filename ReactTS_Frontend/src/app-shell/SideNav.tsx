@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { NavLink } from 'react-router'
 import { useCan } from '../auth/permissions'
+import { useAuthStore } from '../auth/auth-store'
+import { BR_CHANGE_CLASS, canViewBrTracker } from '../features/traceability/br-change'
 import { cn } from '../lib/cn'
 import { NAV_SECTIONS } from './nav-items'
 
@@ -11,10 +13,11 @@ import { NAV_SECTIONS } from './nav-items'
 export function SideNav({ compact = false, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
   const { t } = useTranslation()
   const can = useCan()
+  const canTrace = useAuthStore(state => canViewBrTracker(state.me))
   const sections = NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter(
-      (item) => !item.permission || (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can),
+      (item) => (!item.devTrackerOnly || canTrace) && (!item.permission || (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can)),
     ),
   })).filter((section) => section.items.length > 0)
 
@@ -23,7 +26,7 @@ export function SideNav({ compact = false, onNavigate }: { compact?: boolean; on
       {sections.map((section) => (
         <div key={section.heading ?? 'main'} className="flex flex-col gap-1">
           {section.heading && (
-            <p className="px-4 text-xs font-semibold tracking-wide text-text-subdued uppercase">
+            <p className={cn("px-4 text-xs font-semibold tracking-wide text-text-subdued uppercase", section.brChanged && BR_CHANGE_CLASS)}>
               {/* not-sr-only resets padding, so it goes on the inner span */}
               <span className={cn(compact && 'sr-only lg:not-sr-only')}>{t(section.heading)}</span>
             </p>
@@ -42,10 +45,11 @@ export function SideNav({ compact = false, onNavigate }: { compact?: boolean; on
                       'hover:bg-surface-hover-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-border-focus',
                       compact && 'justify-center px-0 lg:justify-start lg:px-3',
                       isActive && 'border-button-primary-border bg-surface-hover-1 font-semibold',
+                      item.brChanged && BR_CHANGE_CLASS,
                     )
                   }
                 >
-                  <item.icon className="size-5 shrink-0 text-icon-default" />
+                  <item.icon className={cn("size-5 shrink-0", item.brChanged ? "text-current" : "text-icon-default")} />
                   <span className={cn(compact && 'sr-only lg:not-sr-only')}>{t(item.label)}</span>
                 </NavLink>
               </li>

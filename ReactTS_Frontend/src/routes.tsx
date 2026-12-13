@@ -5,6 +5,8 @@ import { RequirePermission } from "./auth/RequirePermission";
 import { SignInRoute } from "./auth/SignInRoute";
 import { RouteError } from "./app-shell/RouteError";
 import { HomePage } from "./features/home/HomePage";
+import { BR_TRACKERS } from "./features/traceability/br-change";
+import { BrTrackerPage } from "./features/traceability/BrTrackerPage";
 import { NotFoundPage } from "./features/not-found/NotFoundPage";
 import {
   DIAGRAM_DEFAULTS_MANAGE,
@@ -62,6 +64,16 @@ export const routes: RouteObject[] = [
         errorElement: <RouteError />,
         children: [
           { index: true, element: <HomePage /> },
+          {
+            path: BR_TRACKERS.gate.path.slice(1),
+            handle: { brTracker: true },
+            element: <BrTrackerPage key="gate" tracker={BR_TRACKERS.gate} />,
+          },
+          {
+            path: BR_TRACKERS.tct.path.slice(1),
+            handle: { brTracker: true },
+            element: <BrTrackerPage key="tct" tracker={BR_TRACKERS.tct} />,
+          },
           {
             path: "notifications",
             lazy: async () => ({

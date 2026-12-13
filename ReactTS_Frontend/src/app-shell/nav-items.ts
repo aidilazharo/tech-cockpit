@@ -1,4 +1,5 @@
 import type { ComponentType, SVGProps } from 'react'
+import { BR_TRACKERS } from '../features/traceability/br-change'
 import { DIAGRAM_DEFAULTS_MANAGE, RETENTION_MANAGE, SAD_ANY, SAD_APIS } from '../features/sad/permissions'
 import {
   ApiIcon,
@@ -31,6 +32,10 @@ export interface NavItem {
   icon: ComponentType<SVGProps<SVGSVGElement>>
   /** Shown only to users holding this permission (or any one of several). */
   permission?: string | string[]
+  /** Explicitly BR-related UI; do not infer from a module's name. */
+  brChanged?: boolean
+  /** The existing SQLite synthetic administrator only. */
+  devTrackerOnly?: boolean
   /** Match the path exactly (home). */
   end?: boolean
 }
@@ -38,6 +43,7 @@ export interface NavItem {
 export interface NavSection {
   /** i18n key of the group heading; none for the top group. */
   heading?: string
+  brChanged?: boolean
   items: NavItem[]
 }
 
@@ -47,6 +53,14 @@ export const NAV_SECTIONS: NavSection[] = [
     items: [
       { to: '/', label: 'nav.home', icon: HomeIcon, end: true },
       { to: '/approvals', label: 'nav.approvals', icon: CheckIcon, permission: ['approvals:task:act', 'approvals:instance:read'] },
+    ],
+  },
+  {
+    heading: 'nav.brChanges',
+    brChanged: true,
+    items: [
+      { to: BR_TRACKERS.gate.path, label: BR_TRACKERS.gate.label, icon: PortfolioIcon, brChanged: true, devTrackerOnly: true },
+      { to: BR_TRACKERS.tct.path, label: BR_TRACKERS.tct.label, icon: LandscapeIcon, brChanged: true, devTrackerOnly: true },
     ],
   },
   {

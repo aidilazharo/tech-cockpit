@@ -5,6 +5,7 @@ import { Link, useMatches } from "react-router";
 import { Button, PageMessage } from "../components/qi";
 import { TraceabilityPanel } from "../features/traceability/TraceabilityPanel";
 import { useTraceStore } from "../features/traceability/trace-store";
+import { BR_CHANGE_CLASS, canViewBrTracker } from "../features/traceability/br-change";
 import { CloseIcon, MenuIcon } from "../components/qi/icons";
 import { useAuthStore, type Me } from "../auth/auth-store";
 import { NotificationBell } from "../features/notifications/NotificationBell";
@@ -26,9 +27,13 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const traceEnabled = useTraceStore((state) => state.enabled);
   const setTraceEnabled = useTraceStore((state) => state.setEnabled);
-  const canTrace = me.isSystemAdmin && me.user.username === "sqlite-dev-admin";
-  const wide = useMatches().some(
+  const canTrace = canViewBrTracker(me);
+  const matches = useMatches();
+  const wide = matches.some(
     (match) => (match.handle as { wide?: boolean } | undefined)?.wide,
+  );
+  const isTrackerPage = matches.some(
+    (match) => (match.handle as { brTracker?: boolean } | undefined)?.brTracker,
   );
 
   return (
@@ -78,7 +83,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         </div>
         <div className="flex items-center gap-1">
           {canTrace && (
-            <Button variant="tertiary" aria-label="BR / JIRA" aria-pressed={traceEnabled} onClick={() => setTraceEnabled(!traceEnabled)}>
+            <Button variant="tertiary" className={BR_CHANGE_CLASS} aria-label="BR / JIRA" aria-pressed={traceEnabled} onClick={() => setTraceEnabled(!traceEnabled)}>
               BR / JIRA {traceEnabled ? "ON" : "OFF"}
             </Button>
           )}
@@ -104,7 +109,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               {t("auth.signOutFailed.body")}
             </PageMessage>
           )}
-          {canTrace && traceEnabled && <TraceabilityPanel />}
+          {canTrace && traceEnabled && !isTrackerPage && <TraceabilityPanel />}
           {children}
         </main>
       </div>

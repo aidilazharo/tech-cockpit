@@ -45,7 +45,7 @@ describe("BR / JIRA development traceability", () => {
   it("shows the inventory only to the synthetic admin and toggles it without changing the page", async () => {
     const mock = mockApi();
     const entry = { brId: "BR-057", module: "GATE / PMO", title: "Control MVP1a eligibility and lifecycle progression",
-      taskIds: ["COC-2646", "COC-2648"], domainJiraIds: ["COC-2646"], verifiedComplete: 0,
+      taskIds: ["COC-2646", "COC-2648"], domainJiraIds: ["COC-2646", "COC-2648"], verifiedComplete: 0,
       sourcePath: "NestJS_Backend/src/modules/gate/domain/lifecycle.ts", implementationStatus: "domain-policy-only", uiIntegrated: false, apiIntegrated: false };
     mock.on("GET /api/v1/me/notifications/unread-count", json(200, { unread: 0 }));
     mock.on("GET /api/v1/dev/traceability", json(200, { items: [entry] }));
@@ -58,7 +58,8 @@ describe("BR / JIRA development traceability", () => {
     const toggle = await screen.findByRole("button", { name: "BR / JIRA" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(toggle);
-    await screen.findByRole("link", { name: "COC-2648" });
+    const links = await screen.findAllByRole("link", { name: "COC-2648" });
+    expect(links[0]).toHaveAttribute("href", expect.stringContaining("/gate/domain/lifecycle.ts"));
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(toggle);
@@ -115,5 +116,37 @@ describe("BR change colours", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "You do not have access to this page" })).not.toHaveClass("br-change-title");
     expect(screen.queryByRole("link", { name: "GATE / PMO BR tracker" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "BR / JIRA traceability" })).not.toBeInTheDocument();
+  });
+});
+
+describe("BR-055 implementation destinations", () => {
+  it("opens the actual readiness preview from a mapped task and leaves pending tasks unmapped", async () => {
+    const mock = mockApi();
+    const preview = { uiPath: "/dev/br/tct/BR-055/readiness", apiPath: "/api/v1/dev/traceability/BR-055/readiness", label: "Readiness" };
+    const sourcePath = "NestJS_Backend/src/modules/tct/domain/br55-ai-update-readiness.ts";
+    const entry = { brId: "BR-055", module: "Tech Control Tower", title: "AI readiness",
+      taskIds: ["COC-2627", "COC-2629"], domainJiraIds: ["COC-2627"], verifiedComplete: 0, sourcePath,
+      implementationStatus: "domain-policy-only", uiIntegrated: false, apiIntegrated: false, preview,
+      implementationLinks: [{ jiraId: "COC-2627", status: "domain-policy-only", sourcePath, preview },
+        { jiraId: "COC-2629", status: "pending", sourcePath: null, preview: null }] };
+    const initial = { ...entry, brId: "BR-050", title: "Commentary" };
+    mock.on("GET /api/v1/me/notifications/unread-count", json(200, { unread: 0 }));
+    mock.on("GET /api/v1/dev/traceability", json(200, { items: [initial, entry] }));
+    mock.on("GET /api/v1/dev/traceability/BR-050", json(200, initial));
+    mock.on("GET /api/v1/dev/traceability/BR-055", json(200, entry));
+    mock.on("GET /api/v1/dev/traceability/BR-055/readiness", json(200, { brId: "BR-055", jiraIds: ["COC-2627"], mode: "synthetic-policy-execution", sourcePath,
+      cases: [{ enabled: true, sourceVerified: true, targetsDefined: true, section: "3/5", allowed: true }] }));
+    signInWith([], { username: "sqlite-dev-admin" });
+    const me = useAuthStore.getState().me!;
+    useAuthStore.setState({ me: { ...me, isSystemAdmin: true } });
+    renderRoute("/dev/br/tct");
+    fireEvent.change(await screen.findByRole("combobox", { name: "Select BR" }), { target: { value: "BR-055" } });
+    await screen.findByText("COC-2629 — Pending");
+    expect(screen.queryByRole("link", { name: "COC-2629" })).not.toBeInTheDocument();
+    const links = await screen.findAllByRole("link", { name: "COC-2627" });
+    fireEvent.click(links[0]);
+    expect(await screen.findByRole("heading", { level: 1, name: "BR-055 — AI update readiness" })).toHaveClass("br-change-title");
+    expect(await screen.findByText("Ready to prepare")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open API response (GET)" })).toHaveAttribute("href", preview.apiPath);
   });
 });

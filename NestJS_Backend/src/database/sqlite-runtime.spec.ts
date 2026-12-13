@@ -58,6 +58,19 @@ describe('SQLite development HTTP application', () => {
       expect(trace.headers['x-br-id']).toBe('BR-057');
       expect(trace.headers['x-jira-ids']).toBe('COC-2646, COC-2648, COC-2649, COC-2652');
       expect(trace.body.uiIntegrated).toBe(false);
+      const br55 = await request(server).get('/api/v1/dev/traceability/BR-055').set('Cookie', cookies).expect(200);
+      expect(br55.body.implementationLinks.find((item: { jiraId: string }) => item.jiraId === 'COC-2627')).toMatchObject({
+        status: 'domain-policy-only', preview: { uiPath: '/dev/br/tct/BR-055/readiness' },
+      });
+      expect(br55.body.implementationLinks.find((item: { jiraId: string }) => item.jiraId === 'COC-2629')).toMatchObject({
+        status: 'pending', sourcePath: null, preview: null,
+      });
+      const readiness = await request(server).get('/api/v1/dev/traceability/BR-055/readiness').set('Cookie', cookies).expect(200);
+      expect(readiness.headers['x-br-id']).toBe('BR-055');
+      expect(readiness.headers['x-jira-ids']).toBe('COC-2623, COC-2626, COC-2627');
+      expect(readiness.headers['x-traceability-status']).toBe('synthetic-policy-execution');
+      expect(readiness.body.cases.map((item: { allowed: boolean }) => item.allowed)).toEqual([true, true, false, false, false, false]);
+      await request(server).get('/api/v1/dev/traceability/BR-055/readiness').expect(401);
       await request(server).get('/api/v1/dev/traceability/BR-999').set('Cookie', cookies).expect(404);
     } finally {
       await app.close();

@@ -6,6 +6,7 @@ import { evaluateMvp1aEligibility } from '../../../NestJS_Backend/src/modules/ga
 import { teamAssignmentReady } from '../../../NestJS_Backend/src/modules/gate/domain/br60-team-assignment'
 import { canPrepareAiUpdate } from '../../../NestJS_Backend/src/modules/tct/domain/br55-ai-update-readiness'
 import { z } from 'zod'
+import { makeReceipt, type UploadInput } from '../../../NestJS_Backend/src/modules/tct/reporting-upload'
 import { nextReport, validInput, type DomainReport } from '../../../NestJS_Backend/src/modules/tct/domain-reporting'
 
 type Value = string | number | null
@@ -28,6 +29,7 @@ function rows(db: Sqlite, sql: string, values: Value[] = []) {
   try { statement.bind(values); const result: Record<string, Value>[] = []; while (statement.step()) result.push(statement.getAsObject()); return result } finally { statement.free() }
 }
 function schema(db: Sqlite) {
+  db.run('CREATE TABLE IF NOT EXISTS tct_upload(id TEXT PRIMARY KEY, year TEXT NOT NULL, month TEXT NOT NULL, fn TEXT NOT NULL, actor TEXT NOT NULL, receivedAt TEXT NOT NULL, receipt TEXT NOT NULL, content TEXT NOT NULL)')
   db.run('CREATE TABLE IF NOT EXISTS tct_domain_report(domain TEXT NOT NULL, year TEXT NOT NULL, month TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(domain,year,month,revision))')
   db.run('CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, title TEXT NOT NULL, overview TEXT NOT NULL, portfolio TEXT NOT NULL, origin TEXT NOT NULL, submittedAt TEXT NOT NULL, projectStatus TEXT NOT NULL, workflowStage TEXT NOT NULL, workstreamLeadId TEXT, productManagerId TEXT); CREATE TABLE IF NOT EXISTS commentary(year TEXT NOT NULL, month TEXT NOT NULL, fn TEXT NOT NULL, section TEXT NOT NULL, card TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL, PRIMARY KEY(year,month,fn,section,card))')
 }
@@ -79,6 +81,20 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     if (!next) return error(409, 'Report changed or submitted; reload before editing')
     db.run('INSERT INTO tct_domain_report(domain,year,month,revision,payload) VALUES(?,?,?,?,?)', [next.domain,next.year,next.month,next.revision,JSON.stringify(next)])
     return response(next)
+  }
+  if (p === '/api/v1/dev/tct/uploads' && (method === 'GET' || method === 'POST')) {
+    const context = { year: url.searchParams.get('year') ?? '', month: url.searchParams.get('month') ?? '', function: url.searchParams.get('function') ?? '' }
+    if (method === 'GET') {
+      if (!validContext(context)) return error(400,'Invalid reporting context')
+      return response({ items: rows(db,'SELECT receipt FROM tct_upload WHERE year=? AND month=? AND fn=? AND actor=? ORDER BY receivedAt DESC,id DESC LIMIT 100',[context.year,context.month,context.function,ADMIN]).map(row=>JSON.parse(String(row.receipt))) })
+    }
+    if (!body || typeof body !== 'object' || Object.keys(body).sort().join(',') !== 'content,filename,function,month,year') return error(400,'Invalid upload')
+    const input=body as UploadInput
+    if(!validContext(input))return error(400,'Invalid reporting context')
+    const receipt=makeReceipt(input,crypto.randomUUID(),ADMIN,new Date().toISOString())
+    if(!receipt)return error(400,'Invalid file')
+    db.run('INSERT INTO tct_upload VALUES(?,?,?,?,?,?,?,?)',[receipt.id,receipt.year,receipt.month,receipt.function,ADMIN,receipt.receivedAt,JSON.stringify(receipt),input.content])
+    return response(receipt,201)
   }
   if (p === TCT + '/options' && method === 'GET') return response(reportingOptions())
   if (p === TCT && (method === 'GET' || method === 'PUT')) {

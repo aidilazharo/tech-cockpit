@@ -18,6 +18,10 @@
 - 5 isolated JavaScript policy checks passed in the authoring runtime; the same cases are committed as Vitest tests, but repository-native Vitest, TypeScript compilation, lint, integration, QA/UAT and the 99% coverage gate were not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes; integration and remaining acceptance criteria are pending. No Jira completion checkbox changed. WIP push explicitly requested; full-suite push gate unsatisfied. No PR.
 
+## WIP integration increment
+
+- COC-2588/2589/2590: original-file intake for UTF-8 CSV, XLS and XLSX with a 512 KiB limit, file-signature checks and context-specific SQLite receipts. Intake is not accepted KPI data; decoding/chart mapping to follow. Formal verification deferred.
+
 ## Completion status
 
 | Metric | Count |

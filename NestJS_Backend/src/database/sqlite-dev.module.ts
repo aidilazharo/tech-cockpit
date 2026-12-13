@@ -6,6 +6,8 @@ import { TctCommentaryController } from '../modules/tct/tct-commentary.controlle
 import { TctCommentaryService } from '../modules/tct/tct-commentary.service.js';
 import { TctDomainReportController } from '../modules/tct/tct-domain-report.controller.js';
 import { TctDomainReportService } from '../modules/tct/tct-domain-report.service.js';
+import { TctUploadController } from '../modules/tct/tct-upload.controller.js';
+import { TctUploadService } from '../modules/tct/tct-upload.service.js';
 import { GateProjectsController } from '../modules/gate/gate-projects.controller.js';
 import { GateProjectsService } from '../modules/gate/gate-projects.service.js';
 import { TraceabilityController } from '../modules/traceability/traceability.controller.js';
@@ -16,8 +18,8 @@ import { TraceabilityController } from '../modules/traceability/traceability.con
  */
 @Global()
 @Module({
-  controllers: [SqliteDevLoginController, TraceabilityController, GateProjectsController, TctCommentaryController, TctDomainReportController],
-  providers: [GateProjectsService, TctCommentaryService, TctDomainReportService, { provide: PostgreSqlEntityManager, useExisting: CoreEntityManager }],
+  controllers: [SqliteDevLoginController, TraceabilityController, GateProjectsController, TctCommentaryController, TctDomainReportController, TctUploadController],
+  providers: [GateProjectsService, TctCommentaryService, TctDomainReportService, TctUploadService, { provide: PostgreSqlEntityManager, useExisting: CoreEntityManager }],
   exports: [PostgreSqlEntityManager],
 })
 export class SqliteDevModule {}

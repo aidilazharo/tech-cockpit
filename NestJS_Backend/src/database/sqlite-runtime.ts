@@ -8,6 +8,8 @@ import { TctCommentary } from '../modules/tct/tct-commentary.entity.js';
 import { migrateTctSqlite } from './tct-sqlite-migration.js';
 import { TctDomainReport } from '../modules/tct/tct-domain-report.entity.js';
 import { migrateTctDomainSqlite } from './tct-domain-sqlite-migration.js';
+import { TctUpload } from '../modules/tct/tct-upload.entity.js';
+import { migrateTctUploadSqlite } from './tct-upload-sqlite-migration.js';
 import { GateProject } from '../modules/gate/gate-project.entity.js';
 import { migrateGateTeamSqlite } from './gate-team-sqlite-migration.js';
 import { migrateGateSqlite } from './gate-sqlite-migration.js';
@@ -18,7 +20,7 @@ import { User } from '../modules/identity/user.entity.js';
 import { SadDiagramDefaults } from '../modules/sad/sad.entities.js';
 
 export const SQLITE_DEV_USERNAME = 'sqlite-dev-admin';
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 /** Per-connection setup, including REPLACE protection for audit rows. */
 export function buildDevRuntimeSqliteConfig(env: Env) {
@@ -51,7 +53,7 @@ export function buildDevRuntimeSqliteConfig(env: Env) {
       }
     },
   });
-  return { driver: SqliteDriver, dbName: filename, driverOptions: dialect, schema: 'main', entities: [...ENTITIES, GateProject, TctCommentary, TctDomainReport] };
+  return { driver: SqliteDriver, dbName: filename, driverOptions: dialect, schema: 'main', entities: [...ENTITIES, GateProject, TctCommentary, TctDomainReport, TctUpload] };
 }
 
 /** Initialize exactly one synthetic development database. Never alter an existing unknown schema.
@@ -98,6 +100,7 @@ export async function prepareDevRuntimeSqlite(env: Env): Promise<void> {
     if (version[0]?.user_version === 1 || version[0]?.user_version === 2) await migrateTctSqlite(orm.em.fork());
     if ([1, 2, 3].includes(version[0]?.user_version)) await migrateGateTeamSqlite(orm.em.fork());
     if ([1, 2, 3, 4].includes(version[0]?.user_version)) await migrateTctDomainSqlite(orm.em.fork());
+    if ([1, 2, 3, 4, 5].includes(version[0]?.user_version)) await migrateTctUploadSqlite(orm.em.fork());
     else if (version[0]?.user_version !== SCHEMA_VERSION) {
       throw new Error('Unrecognized SQLite development database version; no reset');
     }

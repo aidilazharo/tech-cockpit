@@ -7,6 +7,7 @@ import type { Principal } from '../access/principal.js';
 import type { GateProject } from './gate-project.entity.js';
 import { GateProjectIdSchema, GateSubmissionSchema, type GateSubmission, GateTeamSchema, type GateTeam, GateLeadSchema, type GateLead } from './gate-project.schemas.js';
 import { ApprovalWrite, InitiationWrite } from './gate-draft.schemas.js';
+import { WorkflowAction } from './gate-workflow.js';
 import { GateProjectsService } from './gate-projects.service.js';
 
 function view(project: GateProject, principal: Principal) {
@@ -73,6 +74,18 @@ export class GateProjectsController {
   async saveApprovalDraft(@CurrentPrincipal() principal: Principal, @ZodParam('id', GateProjectIdSchema) id: string, @ZodBody(ApprovalWrite) body: ApprovalWrite, @Res({ passthrough: true }) res: Response) {
     trace(res, 'BR-061', 'COC-2686, COC-2687');
     return this.projects.saveApprovalDraft(principal, id, body);
+  }
+
+  @Get(':id/workflow')
+  @Authenticated('Read permitted synthetic workflow and locked versions')
+  async workflow(@CurrentPrincipal() principal: Principal,@ZodParam('id',GateProjectIdSchema) id:string,@Res({passthrough:true}) res:Response){
+    trace(res,'BR-073','COC-2798, COC-2799');return this.projects.workflow(principal,id);
+  }
+
+  @Post(':id/workflow')
+  @Authenticated('Execute explicitly enabled synthetic workflow action')
+  async workflowAction(@CurrentPrincipal() principal: Principal,@ZodParam('id',GateProjectIdSchema) id:string,@ZodBody(WorkflowAction) body:WorkflowAction,@Res({passthrough:true}) res:Response){
+    trace(res,'BR-068','COC-2746, COC-2759, COC-2762, COC-2778');return this.projects.workflowAction(principal,id,body);
   }
 
   @Get(':id')

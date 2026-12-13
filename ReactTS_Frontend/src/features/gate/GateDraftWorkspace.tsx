@@ -4,6 +4,7 @@ import { Button, Dropdown, PageMessage, Tag, TextField, Textarea } from '../../c
 import { api } from '../../lib/api'
 import { useMe } from '../../auth/use-me'
 import { useTraceStore } from '../traceability/trace-store'
+import { useGateWorkflow } from './GateWorkflowPanel'
 import { GateCostEditor } from './GateCostEditor'
 import { financialIssues, implementationTotals } from './gate-finance'
 import { ApprovalRecord, type ApprovalData } from './gate-draft.schemas'
@@ -34,6 +35,8 @@ function issues(d: ApprovalData): Record<Tab, string[]> {
 export function GateDraftWorkspace({ project }: { project: GateProject }) {
   const me = useMe()
   const trace = useTraceStore(s => s.enabled)
+  const workflow=useGateWorkflow(project.id)
+  const [architectureConfirmed,setArchitectureConfirmed]=useState(false)
   const canEdit = project.canEditDraft ?? (import.meta.env.MODE === 'offline')
   const path = '/api/v1/dev/gate/projects/' + encodeURIComponent(project.id) + '/draft'
   const query = useQuery({ queryKey: ['gate', 'draft', me.user.id, project.id], queryFn: () => api(path, { schema: ApprovalRecord }), staleTime: Infinity })
@@ -116,7 +119,11 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
     </div>}
     {tab === 'Summary Overview' && <><h4 className="heading-4">{total} outstanding items</h4>
       {TABS.filter(name=>name!=='Summary Overview').map(name=><div key={name} className="rounded-card border border-divider-default p-3"><strong>{name}: {missing[name].length ? missing[name].length+' outstanding' : 'No draft field gaps detected'}</strong>{missing[name].map(item=><p key={item}>{item}</p>)}<Button variant="secondary" onClick={()=>setTab(name)}>Resolve / View {name}</Button></div>)}
-      <Button disabled>Submit Project Approval to EA</Button><PageMessage variant="warning" title="Submission remains locked until cost, verified master data, eligibility and package controls are integrated." /></>}
+      <PageMessage variant="warning" title="Synthetic submission only: no live TRM, staff or cost-centre verification. Approvals are simulated, not official." />
+      <label><input type="checkbox" checked={architectureConfirmed} onChange={e=>setArchitectureConfirmed(e.target.checked)} disabled={!workflow.query.data?.canSimulate}/> Confirm synthetic Architecture Discovery readiness</label>
+      <Button disabled={disabled||dirty||revision===0||total>0||!architectureConfirmed||!workflow.query.data?.canSimulate||workflow.action.isPending} onClick={()=>{if(window.confirm('Lock this saved synthetic package and submit for simulated approval?'))workflow.action.mutate({revision:workflow.query.data?.state?.revision??0,action:'submit',draftRevision:revision,architectureConfirmed})}}>Submit Project Approval</Button>
+      {!workflow.query.data?.canSimulate&&<p>Server simulation requires explicit GATE_SYNTHETIC_WORKFLOW=true and the authorized synthetic account.</p>}
+      {workflow.action.isError&&<PageMessage variant="error" title={workflow.action.error instanceof Error?workflow.action.error.message:'Submission failed'}/>} </>}
     <Button variant="secondary" disabled={!canEdit || !dirty || save.isPending} onClick={()=>save.mutate(data)}>Save draft now</Button>
   </section>
 }

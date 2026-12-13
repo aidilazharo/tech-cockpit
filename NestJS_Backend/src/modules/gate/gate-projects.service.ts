@@ -4,6 +4,7 @@ import { SQLITE_DEV_USERNAME } from '../../database/sqlite-runtime.js';
 import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
+import { WorkflowState, WorkflowError, transition, stageFor, malaysiaDate, type WorkflowAction } from './gate-workflow.js';
 import { GateDraft } from './gate-draft.entity.js';
 import { ApprovalData, InitiationData, type ApprovalWrite, type InitiationWrite } from './gate-draft.schemas.js';
 import { GateProject } from './gate-project.entity.js';
@@ -199,6 +200,43 @@ export class GateProjectsService {
     const { key, canEdit } = await this.approvalKey(principal, id);
     if (!canEdit) throw new ForbiddenException('Assigned project team required');
     return this.persistDraft(principal, key, body, id);
+  }
+
+  private canSimulate(principal: Principal, project: GateProject) {
+    return process.env.GATE_SYNTHETIC_WORKFLOW === 'true' && principal.isSystemAdmin &&
+      principal.user.username === SQLITE_DEV_USERNAME && project.initiatorId === principal.user.id &&
+      [project.proposedLeadId, project.workstreamLeadId, project.productManagerId].includes(principal.user.id);
+  }
+
+  async workflow(principal: Principal, id: string) {
+    const project = await this.get(principal,id);
+    const row = await this.em.fork().findOne(GateDraft,{id:'workflow:'+id});
+    return {state:row?WorkflowState.parse(JSON.parse(row.payload)):null,canSimulate:this.canSimulate(principal,project)};
+  }
+
+  async workflowAction(principal: Principal,id: string,input: WorkflowAction) {
+    const project=await this.get(principal,id);
+    if(!this.canSimulate(principal,project))throw new ForbiddenException('Explicit synthetic workflow authorization required');
+    try {
+      return await this.em.fork().transactional(async em=>{
+        const locked=await em.findOne(GateProject,{id,initiatorId:principal.user.id});
+        if(!locked||!this.canSimulate(principal,locked))throw new ForbiddenException('Synthetic workflow scope changed');
+        const key='workflow:'+id,row=await em.findOne(GateDraft,{id:key});
+        const prior=row?WorkflowState.parse(JSON.parse(row.payload)):null;
+        if(locked.workflowStage!==(prior?stageFor(prior):'architectureDiscovery'))throw new ConflictException('Complete required stages first');
+        const draft=await em.findOne(GateDraft,{id:'approval:'+id});
+        const now=new Date(),at=now.toISOString();
+        const next=transition(prior,input,draft?{revision:draft.revision,data:JSON.parse(draft.payload)}:null,principal.user.id,at,malaysiaDate(now));
+        const payload=JSON.stringify(next);
+        if(row){const changed=await em.nativeUpdate(GateDraft,{id:key,revision:input.revision},{payload,revision:next.revision,updatedAt:at});if(changed!==1)throw new ConflictException('Workflow changed');}
+        else em.create(GateDraft,{id:key,payload,revision:next.revision,updatedAt:at});
+        const changed=await em.nativeUpdate(GateProject,{id,workflowStage:locked.workflowStage,projectStatus:locked.projectStatus},{workflowStage:stageFor(next),projectStatus:next.step==='Execution'?'Execution':'Initiation & Planning'});
+        if(changed!==1)throw new ConflictException('Project changed');
+        em.create(AuditLog,{action:'gate.synthetic.'+input.action,actorUserId:principal.user.id,authMethod:principal.auth.method,sessionId:principal.auth.sessionId??null,resourceType:'gate-project',resourceId:id,changes:{before:{step:prior?.step??'Draft',revision:prior?.revision??0},after:{step:next.step,revision:next.revision}},metadata:{synthetic:true,version:next.versions.length,notificationStatus:'not-sent-development-only'}});
+        await em.flush();
+        return {state:next,canSimulate:true};
+      });
+    }catch(error){if(error instanceof WorkflowError)throw new ConflictException(error.message);if(error instanceof Error&&/unique constraint|SQLITE_BUSY|database is locked/i.test(error.message))throw new ConflictException('Concurrent workflow change; reload');throw error;}
   }
 
   async submit(principal: Principal, body: GateSubmission) {

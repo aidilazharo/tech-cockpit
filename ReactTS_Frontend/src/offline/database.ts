@@ -1,3 +1,4 @@
+import { WorkflowAction,WorkflowState,WorkflowError,transition,stageFor,malaysiaDate } from '../features/gate/gate-workflow'
 import { ApprovalWrite, InitiationWrite } from '../features/gate/gate-draft.schemas'
 import type { Me } from '../auth/auth-store'
 import { GateProjectSchema } from '../features/gate/gate-project.schemas'
@@ -68,6 +69,22 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     const project = rows(db,'SELECT * FROM projects WHERE id=?',[id])[0]
     if (!project) return error(404,'Project not found')
     if (!action && method === 'GET') return response(project)
+    if(action==='workflow'){
+      const key='workflow:'+id,row=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',[key])[0]
+      const prior=row?WorkflowState.parse(JSON.parse(String(row.payload))):null
+      if(method==='GET')return response({state:prior,canSimulate:true})
+      if(method!=='POST')return error(405,'Method not supported')
+      if(project.workflowStage!==(prior?stageFor(prior):'architectureDiscovery'))return error(409,'Complete required stages first')
+      const draft=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',['approval:'+id])[0]
+      const now=new Date(),at=now.toISOString()
+      let next
+      try{next=transition(prior,WorkflowAction.parse(body),draft?{revision:Number(draft.revision),data:JSON.parse(String(draft.payload))}:null,ADMIN,at,malaysiaDate(now))}
+      catch(err){if(err instanceof WorkflowError)return error(409,err.message);throw err}
+      db.run('INSERT INTO gate_draft VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updatedAt=excluded.updatedAt',[key,JSON.stringify(next),next.revision,at])
+      db.run('UPDATE projects SET workflowStage=?,projectStatus=? WHERE id=?',[stageFor(next),next.step==='Execution'?'Execution':'Initiation & Planning',id])
+      db.run('INSERT INTO gate_draft_audit(draftId,actorId,revision,updatedAt) VALUES(?,?,?,?)',[key,ADMIN,next.revision,at])
+      return response({state:next,canSimulate:true})
+    }
     if (action === 'draft') return project.workflowStage === 'architectureDiscovery' ? draftRequest(db, 'approval:' + id, method, body, true) : error(409, 'Complete team assignment first')
     // Browser edition has one synthetic session; never impersonate a replacement lead.
     if (action === 'replacement-candidates' && method === 'GET' && project.workflowStage === 'portfolioLead') return response({ items: [] })

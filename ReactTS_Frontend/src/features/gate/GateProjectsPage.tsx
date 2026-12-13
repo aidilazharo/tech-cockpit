@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { GateWorkflowPanel } from './GateWorkflowPanel'
 import { GateDraftWorkspace } from './GateDraftWorkspace'
 import { InitiationRecord } from './gate-draft.schemas'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -91,7 +92,7 @@ function ProjectReference({ project }: { project: GateProject }) {
   const candidates = useQuery({ queryKey: [...KEY, project.id, 'replacement-candidates'], queryFn: () => api(PATH + '/' + project.id + '/replacement-candidates', { schema: GateStaffSchema }), enabled: replaceMode && canConfirm && canReplace && project.workflowStage === 'portfolioLead' })
   const replaceLead = useMutation({ mutationFn: () => api(PATH + '/' + project.id + '/replace-lead', { method: 'POST', schema: GateProjectSchema, body: { leadId: replacement } }), onSuccess: async updated => { setReplaceMode(false); client.setQueryData([...KEY, project.id], updated); await client.invalidateQueries({ queryKey: KEY }) } })
   const [referenceStage, setReferenceStage] = useState<number | null>(null)
-  const currentStage = project.workflowStage === 'portfolioLead' ? 1 : project.workflowStage === 'projectTeam' ? 2 : 3
+  const currentStage = project.workflowStage === 'portfolioLead' ? 1 : project.workflowStage === 'projectTeam' ? 2 : project.workflowStage === 'architectureDiscovery' ? 3 : project.workflowStage === 'projectApproval' ? 5 : 6
   const [draftOpen, setDraftOpen] = useState(false)
   const shownStage = draftOpen && currentStage === 3 ? 4 : referenceStage ?? currentStage
   const isReference = shownStage < currentStage
@@ -102,7 +103,7 @@ function ProjectReference({ project }: { project: GateProject }) {
       {STAGE_NAMES.map((stage, index) =>
         <li key={stage} aria-current={index === currentStage ? 'step' : undefined} className="rounded-card border border-divider-default p-2 text-sm">
           <button type="button" className="w-full text-left font-semibold disabled:cursor-not-allowed disabled:opacity-60" disabled={index > currentStage && !(currentStage === 3 && index === 4)} aria-pressed={shownStage === index} onClick={() => { setDraftOpen(index === 4 && currentStage === 3); setReferenceStage(index >= currentStage ? null : index) }}>{index + 1}. {stage}</button>
-          <p className="text-text-subdued">{index < currentStage ? 'Completed · Reference only' : index === currentStage ? (currentStage === 3 ? 'Current · Workshop pending' : 'Current · Assignment pending') : index === 4 && currentStage === 3 ? 'Parallel · Draft preparation pending' : 'Locked'}</p>
+          <p className="text-text-subdued">{index < currentStage ? 'Completed · Reference only' : index === currentStage ? (currentStage === 3 ? 'Current · Workshop pending' : currentStage >= 5 ? (project.projectStatus==='Execution'?'Completed':'Current · Governance') : 'Current · Assignment pending') : index === 4 && currentStage === 3 ? 'Parallel · Draft preparation pending' : 'Locked'}</p>
         </li>)}
     </ol>
     {isReference && <PageMessage variant="informative" title={STAGE_NAMES[shownStage] + ' is available for reference only.'} />}
@@ -134,6 +135,7 @@ function ProjectReference({ project }: { project: GateProject }) {
     {!isReference && canAssign && project.workflowStage === 'projectTeam' && <TeamAssignment key={project.id} project={project} />}
     {!isReference && project.workflowStage === 'projectTeam' && !canAssign && <PageMessage variant="informative" title="Awaiting team assignment by the assigned Portfolio Lead" />}
     {!isReference && project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" />{draftOpen ? <GateDraftWorkspace project={project} /> : <><h3 className="heading-4">Architecture Discovery Workshop</h3><PageMessage variant="informative" title="Architecture details are read-only and await an authorized TRM source. Draft preparation can progress in parallel." /><Button onClick={()=>setDraftOpen(true)}>Start Draft Preparation</Button></>}</>}
+    {currentStage >= 3 && <GateWorkflowPanel project={project} />}
   </section>
 }
 

@@ -1,0 +1,66 @@
+import { z } from 'zod';
+import { ApprovalData } from './gate-draft.schemas';
+import { financialIssues,implementationTotals } from './gate-finance';
+const date=z.iso.date();
+export const WorkflowAction=z.strictObject({revision:z.number().int().nonnegative(),action:z.enum(['submit','approve','return','tbp','retain-dates','revise-dates','confirm-centre','revise-centre','finance-complete']),draftRevision:z.number().int().nonnegative().optional(),architectureConfirmed:z.boolean().optional(),reason:z.string().max(2000).optional(),start:date.optional(),end:date.optional(),centre:z.string().max(100).optional(),capex:z.string().max(100).optional(),opex:z.string().max(100).optional(),assetNote:z.string().max(2000).optional(),started:z.boolean().optional()});
+export type WorkflowAction=z.infer<typeof WorkflowAction>;
+const Version=z.strictObject({number:z.number().int().positive(),draftRevision:z.number().int().positive(),submittedAt:z.string(),snapshot:ApprovalData,totalMyr:z.number(),returnTo:z.enum(['EA','EXCO']),eaSource:z.number().int().positive().nullable()});
+const Event=z.strictObject({sequence:z.number().int().positive(),version:z.number().int().nonnegative(),role:z.string(),action:z.string(),actor:z.string(),at:z.string(),comment:z.string(),notification:z.literal('simulated-not-sent')});
+export const WorkflowState=z.strictObject({revision:z.number().int().nonnegative(),step:z.enum(['Draft','EA','EXCO','Returned','TBP','Date Confirmation','Finance','Execution']),versions:z.array(Version),history:z.array(Event),returnedBy:z.enum(['EA','EXCO']).nullable(),eaSource:z.number().int().positive().nullable(),excoDate:date.nullable(),tbpAt:z.string().nullable(),executionStart:date.nullable(),executionEnd:date.nullable(),dateTreatment:z.string().nullable(),centre:z.string().nullable(),centreReason:z.string().nullable(),capex:z.string().nullable(),opex:z.string().nullable(),chargeCode:z.string().nullable(),assetNote:z.string().nullable(),financeAt:z.string().nullable()});
+export type WorkflowState=z.infer<typeof WorkflowState>;
+export const WorkflowEnvelope=z.strictObject({state:WorkflowState.nullable(),canSimulate:z.boolean()});
+export class WorkflowError extends Error {}
+const requireFact=(ok:unknown,msg:string)=>{if(!ok)throw new WorkflowError(msg);};
+export function initialWorkflow():WorkflowState{return {revision:0,step:'Draft',versions:[],history:[],returnedBy:null,eaSource:null,excoDate:null,tbpAt:null,executionStart:null,executionEnd:null,dateTreatment:null,centre:null,centreReason:null,capex:null,opex:null,chargeCode:null,assetNote:null,financeAt:null};}
+export function draftMissing(d: z.infer<typeof ApprovalData>){
+ const missing:string[]=[];
+ for(const [label,v] of Object.entries({overview:d.overview,programme:d.programme,category:d.category,sponsor:d.sponsor,businessOwner:d.businessOwner,businessProductOwner:d.businessProductOwner,costCentre:d.costCentre,start:d.start,end:d.end}))if(!v.trim())missing.push(label);
+ if(d.start&&d.end&&d.end<d.start)missing.push('End before start');
+ if(!d.benefitsAnswer||(d.benefitsAnswer==='No'&&!d.benefitsJustification.trim())||(d.benefitsAnswer==='Yes'&&(!d.benefits.length||d.benefits.some(b=>!b.summary.trim()))))missing.push('Benefit declaration');
+ if(d.delivery.some(r=>!r.activity.trim()||!r.start||!r.end||r.end<r.start))missing.push('Delivery plan dates or activities');
+ const financial=financialIssues(d);missing.push(...financial.implementation,...financial.recurring);
+ const total=implementationTotals(d).total;if(!Number.isFinite(total)||total>=250000)missing.push('MVP1a threshold');
+ return missing;
+}
+export function stageFor(s:WorkflowState){return s.step==='Draft'||s.step==='Returned'?'architectureDiscovery':s.step==='Finance'||s.step==='Execution'?'financialChargeCode':'projectApproval';}
+export function transition(current:WorkflowState|null,input:WorkflowAction,draft:{revision:number;data:unknown}|null,actor:string,now:string,today:string):WorkflowState{
+ const s=structuredClone(current??initialWorkflow());requireFact(input.revision===s.revision,'Workflow revision changed; reload');
+ const last=()=>s.versions[s.versions.length-1];
+ let role:string=s.step,comment=input.reason?.trim()??'';
+ if(input.action==='submit'){
+  requireFact(s.step==='Draft'||s.step==='Returned','Package already locked');
+  requireFact(input.architectureConfirmed===true,'Confirm synthetic architecture readiness');
+  requireFact(draft&&draft.revision===input.draftRevision&&draft.revision>0,'Save latest draft before submission');
+  const snapshot=ApprovalData.parse(draft!.data),missing=draftMissing(snapshot);requireFact(!missing.length,'Draft incomplete: '+missing.join(', '));
+  const target=s.returnedBy??'EA';const number=s.versions.length+1;
+  requireFact(number<=50,'Synthetic version limit reached');
+  s.versions.push({number,draftRevision:draft!.revision,submittedAt:now,snapshot,totalMyr:implementationTotals(snapshot).total,returnTo:target,eaSource:target==='EXCO'?s.eaSource:null});
+  if(target==='EA')s.eaSource=null;
+  s.step=target;s.returnedBy=null;role='Project Team';comment='Synthetic architecture readiness; locked package '+number+'.0';
+ }else if(input.action==='approve'){
+  requireFact(s.step==='EA'||s.step==='EXCO','No current approval step');
+  if(s.step==='EA'){s.eaSource=last().number;s.step='EXCO';}else{requireFact(s.eaSource!==null,'EA approval required');s.excoDate=today;s.step='TBP';}
+ }else if(input.action==='return'){
+  requireFact(s.step==='EA'||s.step==='EXCO','No returnable approval');requireFact(comment,'Return reason required');
+  s.returnedBy=s.step as 'EA'|'EXCO';s.step='Returned';comment+=' · all draft sections returned (synthetic convention)';
+ }else if(input.action==='tbp'){
+  requireFact(s.step==='TBP'&&s.eaSource!==null&&s.excoDate,'EA and EXCO approval required');requireFact(comment,'Synthetic TBP evidence reference required');
+  s.tbpAt=now;const snapshot=last().snapshot;
+  if(snapshot.start>=s.excoDate!){s.executionStart=snapshot.start;s.executionEnd=snapshot.end;s.dateTreatment='No confirmation required';s.step='Finance';}else s.step='Date Confirmation';
+ }else if(input.action==='retain-dates'||input.action==='revise-dates'){
+  requireFact(s.step==='Date Confirmation'&&s.tbpAt&&s.excoDate,'Date confirmation not pending');requireFact(comment,'Justification / revision reason required');
+  if(input.action==='retain-dates'){requireFact(input.started===true,'Confirm work genuinely started');s.executionStart=last().snapshot.start;s.executionEnd=last().snapshot.end;s.dateTreatment='Retained';}
+  else{requireFact(input.start&&input.end&&input.start>=s.excoDate!&&input.end>=input.start,'Revised dates must be valid and start on/after EXCO approval');s.executionStart=input.start!;s.executionEnd=input.end!;s.dateTreatment='Revised';}
+  s.step='Finance';role='Project Team';
+ }else if(input.action==='confirm-centre'||input.action==='revise-centre'){
+  requireFact(s.step==='Finance'&&s.tbpAt&&s.executionStart,'Finance not released');
+  if(input.action==='revise-centre'){requireFact(input.centre?.trim()&&comment,'Revised cost centre and reason required');s.centre=input.centre!.trim();s.centreReason=comment;}
+  else{s.centre=last().snapshot.costCentre;s.centreReason=null;}
+ }else if(input.action==='finance-complete'){
+  requireFact(s.step==='Finance'&&s.centre&&s.tbpAt&&s.executionStart&&s.executionEnd,'Confirm centre and release gates first');
+  requireFact(input.capex&&input.capex===input.capex.trim()&&input.capex.length>=10&&input.opex?.trim(),'Both codes required; CAPEX must have at least 10 characters');
+  s.capex=input.capex!;s.opex=input.opex!.trim();s.chargeCode=s.capex.slice(0,10);s.assetNote=input.assetNote??'';s.financeAt=now;s.step='Execution';
+ }else throw new WorkflowError('Unknown action');
+ s.revision++;s.history.push({sequence:s.revision,version:s.versions.length,role,action:input.action,actor,at:now,comment,notification:'simulated-not-sent'});return s;
+}
+export function malaysiaDate(now:Date){const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);const get=(type:string)=>parts.find(p=>p.type===type)?.value??'';return get('year')+'-'+get('month')+'-'+get('day');}

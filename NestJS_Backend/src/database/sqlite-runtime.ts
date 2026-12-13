@@ -21,7 +21,7 @@ export function buildDevRuntimeSqliteConfig(env: Env) {
   }
   const filename = env.DB_PATH;
   const dialect = new SqliteDialect({
-    database: () => {
+    database: async () => {
       const db = new DatabaseSync(filename);
       try {
         for (const sql of SQLITE_CONNECTION_PRAGMAS) db.exec(sql);

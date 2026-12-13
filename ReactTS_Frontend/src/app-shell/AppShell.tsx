@@ -26,7 +26,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const signOutFailed = useAuthStore((state) => state.signOutFailed);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const traceEnabled = useTraceStore((state) => state.enabled);
-  const setTraceEnabled = useTraceStore((state) => state.setEnabled);
+  const toggleTrace = useTraceStore((state) => state.toggle);
   const canTrace = canViewBrTracker(me);
   const matches = useMatches();
   const wide = matches.some(
@@ -83,7 +83,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
         </div>
         <div className="flex items-center gap-1">
           {canTrace && (
-            <Button variant="tertiary" className={BR_CHANGE_CLASS} aria-label="BR / JIRA" aria-pressed={traceEnabled} onClick={() => setTraceEnabled(!traceEnabled)}>
+            <Button type="button" variant={traceEnabled ? "secondary" : "tertiary"} className={BR_CHANGE_CLASS + " shrink-0 cursor-pointer whitespace-nowrap"} aria-label="BR / JIRA" aria-pressed={traceEnabled} title={traceEnabled ? "Disable BR/JIRA API tracing" : "Enable BR/JIRA API tracing"} onClick={toggleTrace}>
               BR / JIRA {traceEnabled ? "ON" : "OFF"}
             </Button>
           )}

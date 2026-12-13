@@ -4,6 +4,7 @@ import { useMe } from '../../auth/use-me'
 import { PageMessage, Button, Tag } from '../../components/qi'
 import { api } from '../../lib/api'
 import { BR_CHANGE_CLASS, canViewBrTracker } from './br-change'
+import { useTraceStore } from './trace-store'
 
 const PATH = '/api/v1/dev/traceability/BR-055/readiness'
 const IDS = ['COC-2623', 'COC-2626', 'COC-2627']
@@ -18,6 +19,7 @@ interface ReadinessResponse {
 
 export function Br55ReadinessPage() {
   const me = useMe()
+  const traceEnabled = useTraceStore(state => state.enabled)
   const [params] = useSearchParams()
   const authorized = canViewBrTracker(me)
   const task = params.get('jira')
@@ -39,8 +41,10 @@ export function Br55ReadinessPage() {
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" onClick={() => void result.refetch()} loading={result.isFetching}>Run readiness checks</Button>
         <a className="text-text-link underline" href={PATH} target="_blank" rel="noreferrer">Open API response (GET)</a>
-        <a className="text-text-link underline" href="https://github.com/aidilazharo/tech-cockpit/blob/release/NestJS_Backend/src/modules/tct/domain/br55-ai-update-readiness.ts" target="_blank" rel="noreferrer">Backend policy source</a>
+
       </div>
+      <p role="status" className="text-sm font-semibold">{traceEnabled ? 'API trace ON — console logging enabled' : 'API trace OFF — console logging disabled'}</p>
+      {traceEnabled && result.data && <p className="break-all text-sm text-text-subdued">Backend policy: <code>{result.data.sourcePath}</code></p>}
       {result.isPending && <p role="status">Running synthetic cases…</p>}
       {result.isError && <PageMessage variant="error" title="Readiness API unavailable">Deploy the matching development backend.</PageMessage>}
       {result.data && (

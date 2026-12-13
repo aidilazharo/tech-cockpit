@@ -3,8 +3,8 @@
 The existing synthetic SQLite administrator sees a BR / JIRA ON/OFF control in
 the application header. The panel lists the 35 BR checklists and all 320 Jira
 items from the tracker snapshot; none are marked verified complete. Select a
-BR to see isolated domain-policy references, all tracker items, and source
-links. The existing Qi shell remains in place.
+BR to see isolated domain-policy references, all tracker items, and available
+application/API destinations. The existing Qi shell remains in place.
 
 The SQLite-only, authenticated administrator API exposes GET
 /api/v1/dev/traceability and GET /api/v1/dev/traceability/BR-057 (or another BR).
@@ -29,7 +29,10 @@ rather than claim that the business modules are delivered. Their navigation
 labels, module tracker page titles, panel headings, selected BR names and
 Jira reference labels use a shared dark blue (#153e75). Dark mode uses a
 lighter accessible blue (#93c5fd). The BR/JIRA diagnostic toggle controls
-the overlay and API console logging, not the colour annotations. Existing
+the overlay, technical path references and API console logging, not the
+colour annotations. On dedicated tracker and preview pages the main inventory
+remains visible; an explicit ON/OFF status, technical references and the
+trace-inspection action change with the toggle. Existing
 TRM, Architecture, Approvals, Home and Administration business pages are
 not recoloured because no integrated BR UI mapping exists for them.
 
@@ -41,10 +44,12 @@ also enforces that restriction. No backend or database changes are needed.
 
 ## Implementation-first links
 
-BR details now return explicit per-task implementationLinks. A referenced
-policy task links to its actual source, or to a mapped executable preview
-when available. Pending tasks display Pending, with a separately labelled
-requirements link. A BR ID links to its implementation destination.
+BR details return explicit per-task implementationLinks. Only real in-app
+previews and same-origin executable APIs are clickable. Policy-only tasks
+show Policy only / No integrated UI/API; pending tasks remain Pending.
+With tracing ON, source, requirements and checklist paths appear as plain
+text (not GitHub links). A BR ID links only when an actual preview exists.
+The tracker is an inventory, not a local Markdown document viewer.
 
 BR-055 / COC-2623, COC-2626 and COC-2627 have a synthetic readiness UI at
 /dev/br/tct/BR-055/readiness and GET /api/v1/dev/traceability/BR-055/readiness.
@@ -52,5 +57,5 @@ The latter invokes the actual canPrepareAiUpdate function on six fixed cases
 and returns BR/JIRA headers with synthetic-policy-execution status.
 It is development-admin-only, read-only, and neither generates AI content
 nor integrates with PMO or writes reporting data. The other 34 BRs have
-source links only until their real business UIs/APIs are developed.
+policy references only until their real business UIs/APIs are developed.
 No acceptance or Jira completion status is changed.

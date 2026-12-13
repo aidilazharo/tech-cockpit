@@ -1,9 +1,10 @@
 import { create } from 'zustand'
 
 /** Off by default; deliberately not persisted across browser sessions. */
-export const useTraceStore = create<{ enabled: boolean; setEnabled: (enabled: boolean) => void }>()((set) => ({
+export const useTraceStore = create<{ enabled: boolean; setEnabled: (enabled: boolean) => void; toggle: () => void }>()((set) => ({
   enabled: false,
   setEnabled: (enabled) => set({ enabled }),
+  toggle: () => set(state => ({ enabled: !state.enabled })),
 }))
 
 /** Report only server-provided IDs; never infer ownership from a URL. */

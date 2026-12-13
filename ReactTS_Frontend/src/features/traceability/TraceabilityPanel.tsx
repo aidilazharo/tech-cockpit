@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Button, Tag } from '../../components/qi'
 import { api } from '../../lib/api'
 import { BR_CHANGE_CLASS, type BrTrackerModule } from './br-change'
+import { useTraceStore } from './trace-store'
 
 interface Preview {
   uiPath: string
@@ -33,7 +34,6 @@ interface BrEntry {
   preview?: Preview | null
 }
 
-const SOURCE = 'https://github.com/aidilazharo/tech-cockpit/blob/release/'
 const LINK_CLASS = 'text-sm underline ' + BR_CHANGE_CLASS
 
 /** Only explicit evidence is linked. No invented business routes. */
@@ -48,13 +48,14 @@ function taskLink(entry: BrEntry, id: string): ImplementationLink {
 function ImplementationId({ entry, id }: { entry: BrEntry; id: string }) {
   const target = taskLink(entry, id)
   if (target.preview) return <Link className={LINK_CLASS} to={target.preview.uiPath + '?jira=' + encodeURIComponent(id)}>{id}</Link>
-  if (target.sourcePath) return <a className={LINK_CLASS} href={SOURCE + target.sourcePath} target="_blank" rel="noreferrer">{id}</a>
+  if (target.sourcePath) return <span className={"text-sm " + BR_CHANGE_CLASS}>{id} — Policy only</span>
   return <span className="text-sm text-text-subdued">{id} — Pending</span>
 }
 
 /** Development-only inventory; it deliberately does not label unrelated business pages. */
 export function TraceabilityPanel({ module, initialBr = 'BR-057' }: { module?: BrTrackerModule; initialBr?: string } = {}) {
   const [selected, setSelected] = useState(initialBr)
+  const traceEnabled = useTraceStore(state => state.enabled)
   const catalogue = useQuery({
     queryKey: ['dev-traceability'],
     queryFn: () => api<{ items: BrEntry[] }>('/api/v1/dev/traceability'),
@@ -71,7 +72,8 @@ export function TraceabilityPanel({ module, initialBr = 'BR-057' }: { module?: B
   return (
     <section aria-label="BR / JIRA traceability" className="flex flex-col gap-3 rounded-card border border-divider-default p-4">
       <h2 className={"heading-3 " + BR_CHANGE_CLASS}>BR / JIRA traceability</h2>
-      <p className="text-sm text-text-subdued">Development inventory. Dark blue identifies BR-related menus and titles; unchanged pages retain their normal colours. Domain references do not mean end-to-end delivery.</p>
+      <p className="text-sm text-text-subdued">Development inventory. Dark blue identifies BR-related menus and titles; unchanged pages retain their normal colours. Only an available application preview or API is linked. Policy-only and pending tasks have no integrated business screen.</p>
+      <p role="status" className="text-sm font-semibold">{traceEnabled ? 'API trace ON — technical references and console logging enabled' : 'API trace OFF — turn on BR / JIRA to inspect technical references'}</p>
       {catalogue.isPending && <p role="status">Loading BR catalogue…</p>}
       {catalogue.isError && <p role="alert">BR catalogue unavailable. Deploy the matching development backend.</p>}
       {items && (
@@ -89,7 +91,7 @@ export function TraceabilityPanel({ module, initialBr = 'BR-057' }: { module?: B
             <>
               <div className="flex flex-wrap items-center gap-2">{entry.preview
                 ? <Link className={LINK_CLASS} to={entry.preview.uiPath}>{entry.brId}</Link>
-                : <a className={LINK_CLASS} href={SOURCE + entry.sourcePath} target="_blank" rel="noreferrer">{entry.brId}</a>}<span className={"text-sm " + BR_CHANGE_CLASS}>{entry.module}</span></div>
+                : <span className={"text-sm " + BR_CHANGE_CLASS}>{entry.brId}</span>}<span className={"text-sm " + BR_CHANGE_CLASS}>{entry.module}</span></div>
               <h3 className={"font-semibold " + BR_CHANGE_CLASS}>{entry.title}</h3>
               <p className="text-sm">Domain policy only · Business integration pending · {entry.verifiedComplete} of {entry.taskIds.length} verified complete</p>
               <div className="flex flex-col gap-1">
@@ -97,7 +99,7 @@ export function TraceabilityPanel({ module, initialBr = 'BR-057' }: { module?: B
                 <div className="flex flex-wrap gap-1">
                   {entry.domainJiraIds.map(id => <Tag key={id}><ImplementationId entry={entry} id={id} /></Tag>)}
                 </div>
-                <a className="break-all text-sm text-text-link underline" href={SOURCE + entry.sourcePath} target="_blank" rel="noreferrer">View backend policy source</a>
+                {traceEnabled && <p className="break-all text-sm text-text-subdued">Backend policy: <code>{entry.sourcePath}</code></p>}
               </div>
               <div className="flex flex-col gap-1">
                 <h4 className={"text-sm font-semibold " + BR_CHANGE_CLASS}>Jira tasks and implementation destinations</h4>
@@ -108,15 +110,15 @@ export function TraceabilityPanel({ module, initialBr = 'BR-057' }: { module?: B
                       <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-divider-default pb-2">
                         <ImplementationId entry={entry} id={id} />
                         {target.preview && <a className={LINK_CLASS} href={target.preview.apiPath} target="_blank" rel="noreferrer">Run API (GET)</a>}
-                        {target.sourcePath && <a className="text-sm text-text-link underline" href={SOURCE + target.sourcePath} target="_blank" rel="noreferrer">Policy source</a>}
-                        <a className="text-sm text-text-link underline" href={SOURCE + 'JIRA/' + id.toLowerCase() + '.md'} target="_blank" rel="noreferrer">Requirements {id}</a>
+                        {!target.preview && <span className="text-sm text-text-subdued">No integrated UI/API</span>}
+                        {traceEnabled && <span className="break-all text-sm text-text-subdued">Requirements: <code>JIRA/{id.toLowerCase()}.md</code></span>}
                       </li>
                     )
                   })}
                 </ul>
-                <a className="text-sm text-text-link underline" href={SOURCE + 'JIRA/' + entry.brId + '-IMPLEMENTATION.md'} target="_blank" rel="noreferrer">Open implementation checklist</a>
+                {traceEnabled && <p className="break-all text-sm text-text-subdued">Checklist: <code>JIRA/{entry.brId}-IMPLEMENTATION.md</code></p>}
               </div>
-              <Button variant="tertiary" onClick={() => void detail.refetch()}>Inspect API trace again</Button>
+              {traceEnabled && <Button variant="secondary" onClick={() => void detail.refetch()}>Inspect API trace again</Button>}
             </>
           )}
         </>

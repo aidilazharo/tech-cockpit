@@ -1,5 +1,4 @@
 import { isAbsolute } from 'node:path';
-import { isIPv4 } from 'node:net';
 import { z } from 'zod';
 import { APPLICATION_SERVICE_CLASSES } from '../modules/trm/domain/mapping.js';
 
@@ -48,7 +47,7 @@ const envSchema = z.object({
   SQLITE_DEV_ONLY: z.literal('true').optional(),
   SQLITE_DEV_PASSWORD: z.string().min(32).max(256).optional(),
   DEV_AUTH_MODE: z.enum(['password', 'auto-login']).optional(),
-  SQLITE_DEV_AUTO_LOGIN_IP: z.string().optional(),
+  SQLITE_DEV_PROXY_TOKEN: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   DB_HOST: z.string().min(1),
   DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
   DB_NAME: z.string().min(1),
@@ -162,11 +161,10 @@ export class EnvValidationError extends Error {
 /** Validates and types the environment. Error messages name keys, never values. */
 export function parseEnv(source: Record<string, string | undefined>): Env {
   if (source.DEV_AUTH_MODE === 'auto-login') {
-    const ip = source.SQLITE_DEV_AUTO_LOGIN_IP;
     if (source.DB_DRIVER !== 'sqlite' || source.SQLITE_DEV_ONLY !== 'true' ||
         !['development', 'test'].includes(source.NODE_ENV ?? '') ||
-        !ip || !isIPv4(ip) || ip === '0.0.0.0' || ip === '255.255.255.255') {
-      throw new EnvValidationError(['DEV_AUTH_MODE: auto-login requires explicit SQLite development/test mode and one exact authorized IPv4 address']);
+        !/^[a-f0-9]{64}$/.test(source.SQLITE_DEV_PROXY_TOKEN ?? '')) {
+      throw new EnvValidationError(['DEV_AUTH_MODE: auto-login requires explicit SQLite development/test mode and a random 32-byte hex SQLITE_DEV_PROXY_TOKEN']);
     }
   }
   // This is an explicitly opted-in, single-administrator synthetic-data sandbox.

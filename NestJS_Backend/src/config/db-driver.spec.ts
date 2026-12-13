@@ -13,12 +13,12 @@ describe('database runtime selector', () => {
   it('rejects unknown drivers', () => {
     expect(() => parseEnv({ NODE_ENV: 'development', DB_DRIVER: 'unknown' })).toThrow(/DB_DRIVER/);
   });
-  it('requires one exact IPv4 and refuses passwordless PostgreSQL or production', () => {
-    const auto = { ...sqliteTestEnv, DEV_AUTH_MODE: 'auto-login', SQLITE_DEV_AUTO_LOGIN_IP: '192.0.2.5' };
+  it('requires a trusted proxy token and refuses passwordless PostgreSQL or production', () => {
+    const auto = { ...sqliteTestEnv, DEV_AUTH_MODE: 'auto-login', SQLITE_DEV_PROXY_TOKEN: 'a'.repeat(64) };
     expect(parseEnv(auto).DEV_AUTH_MODE).toBe('auto-login');
     for (const override of [
-      { SQLITE_DEV_AUTO_LOGIN_IP: undefined }, { SQLITE_DEV_AUTO_LOGIN_IP: '0.0.0.0' },
-      { SQLITE_DEV_AUTO_LOGIN_IP: '192.0.2.0/24' }, { DB_DRIVER: 'postgresql' },
+      { SQLITE_DEV_PROXY_TOKEN: undefined }, { SQLITE_DEV_PROXY_TOKEN: '12345' },
+      { SQLITE_DEV_PROXY_TOKEN: 'z'.repeat(64) }, { DB_DRIVER: 'postgresql' },
       { NODE_ENV: 'production' }, { SQLITE_DEV_ONLY: undefined },
     ]) expect(() => parseEnv({ ...auto, ...override })).toThrow(/DEV_AUTH_MODE/);
   });

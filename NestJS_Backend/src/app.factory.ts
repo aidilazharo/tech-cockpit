@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import { VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -109,19 +111,23 @@ export function configureApp(app: NestExpressApplication, env: Env): NestExpress
   app.set('trust proxy', env.DEV_AUTH_MODE === 'auto-login' ? 'loopback' : 1);
   app.use(requestIdMiddleware);
   if (env.DEV_AUTH_MODE === 'auto-login') {
-    // The local HTTPS proxy must overwrite X-Forwarded-For with its actual client
-    // address. Direct backend access and arbitrary forwarding chains are refused.
+    // A trusted local HTTPS proxy must verify client certificates and overwrite
+    // both authentication headers. The proxy token is never exposed to browsers.
     app.use((req: AppRequest, res: Response, next: NextFunction) => {
       const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '');
       const local = peer === '127.0.0.1' || peer === '::1';
       const forwarded = req.headers['x-forwarded-for'];
-      if (local && !forwarded && req.method === 'GET' && req.path === '/api/v1/health') {
+      const token = req.headers['x-techcockpit-dev-proxy-token'];
+      const expected = env.SQLITE_DEV_PROXY_TOKEN;
+      if (local && !forwarded && !token && req.method === 'GET' && req.path === '/api/v1/health') {
         next();
         return;
       }
-      if (!local || !req.secure || !env.SQLITE_DEV_AUTO_LOGIN_IP ||
-          forwarded !== env.SQLITE_DEV_AUTO_LOGIN_IP ||
-          req.ip?.replace(/^::ffff:/, '') !== env.SQLITE_DEV_AUTO_LOGIN_IP) {
+      if (!local || !req.secure ||
+          typeof forwarded !== 'string' || !isIP(forwarded) || req.ip !== forwarded ||
+          req.headers['x-techcockpit-client-verify'] !== 'SUCCESS' ||
+          !expected || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) ||
+          !timingSafeEqual(Buffer.from(token, 'hex'), Buffer.from(expected, 'hex'))) {
         problem(res, req, 403, 'Forbidden', 'Development client is not authorized.');
         return;
       }

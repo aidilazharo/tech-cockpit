@@ -18,6 +18,10 @@
 - 6 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## WIP integration increment
+
+- COC-2918/2919/2920: controlled function and period tag checks via existing BR-083 policy, duplicate rejection and synthetic per-function summary. Missing tags or source facts are not guessed. Production readiness still unconfirmed; verification deferred.
+
 ## Completion status
 
 | Metric | Count |

@@ -1,3 +1,5 @@
 # TCT PMO integration boundary (BR-054/083)
 
 Development-only interface: PUT /api/v1/dev/tct/workflow?year=YYYY&month=MM&function=... with action pmo, current revision, synthetic mapping reference (SYNTH-...), confirmation, reason, projects array. Each row requires id, title, function, period YYYY-MM, sourceRef prefixed SYNTH-, enterpriseFact, technologyFact, benefit (number or null). The import replaces the selected reporting-context project snapshot atomically and retains the previous version. It does not modify PMO Tools or claim PMO readiness. Live API, access and inclusion rules, approved finance mappings and actual authority are TBD. Synthetic data only.
+
+BR-083: project functions must use the existing controlled TCT development reference list, excluding All. The period must match the reporting snapshot. All accepts projects of any valid controlled function; a specific reporting function rejects mismatches. Unknown, absent and duplicate project identifiers are rejected atomically. Benefit remains nullable and is never imputed. These are provisional development mappings, not enterprise inclusion approvals.

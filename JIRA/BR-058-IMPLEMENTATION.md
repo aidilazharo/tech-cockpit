@@ -34,6 +34,10 @@
 - Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
 - Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
 
+## Navigation increment
+
+- Dedicated favorites filter and authorized PMO Administration entry; current project and historical stage references remain accessible. Administration renders synthetic routing, strategy, centres and role configuration with FX management. Tests deferred.
+
 ## Completion status
 
 | Metric | Count |

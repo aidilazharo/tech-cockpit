@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { GateAdministration } from './GateAdministration'
 import { GateArchitecture } from './GateReference'
 import { GateHistory } from './GateHistory'
 import { GateWorkflowPanel } from './GateWorkflowPanel'
@@ -137,6 +138,8 @@ function ProjectReference({ project }: { project: GateProject }) {
     {!isReference && canAssign && project.workflowStage === 'projectTeam' && <TeamAssignment key={project.id} project={project} />}
     {!isReference && project.workflowStage === 'projectTeam' && !canAssign && <PageMessage variant="informative" title="Awaiting team assignment by the assigned Portfolio Lead" />}
     {!isReference && project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" />{draftOpen ? <GateDraftWorkspace project={project} /> : <><h3 className="heading-4">Architecture Discovery Workshop</h3><GateArchitecture projectId={project.id}/><PageMessage variant="informative" title="Draft preparation can progress in parallel." /><Button onClick={()=>setDraftOpen(true)}>Start Draft Preparation</Button></>}</>}
+    {isReference&&shownStage===3&&<GateArchitecture projectId={project.id}/>}
+    {isReference&&shownStage===4&&<GateDraftWorkspace project={{...project,canEditDraft:false}}/>}
     {currentStage >= 3 && <GateWorkflowPanel project={project} readOnly={isReference} />}
     <GateHistory projectId={project.id} />
   </section>
@@ -234,6 +237,8 @@ export function GateProjectsPage() {
   const [prefs, setPrefs] = useState(() => authorized ? readLocal(storageKey + ':navigation', emptyPrefs, isPrefs) : emptyPrefs)
   const [viewAll, setViewAll] = useState(false)
   const [queueOnly, setQueueOnly] = useState(false)
+  const [favoritesOnly,setFavoritesOnly]=useState(false)
+  const [administration,setAdministration]=useState(false)
   function updateDraft(value: InitiationDraft) {
     setDraft(value)
     setSaved(writeLocal(storageKey + ':draft', value))
@@ -253,16 +258,18 @@ export function GateProjectsPage() {
   const recentIds = [...new Set(prefs.recent.filter(id => visible.has(id)))].slice(0, 3)
   const actionable = items.filter(project => project.canWorkflowAct || (project.workflowStage === 'portfolioLead' && (project.canConfirmLead ?? true)) || (project.workflowStage === 'projectTeam' && (project.canAssignTeam ?? true)))
   const query = search.trim().toLowerCase()
-  const source = queueOnly ? actionable : viewAll || query ? items : recentIds.map(id => items.find(project => project.id === id)!)
+  const source = queueOnly ? actionable : favoritesOnly ? items.filter(project=>prefs.favorites.includes(project.id)) : viewAll || query ? items : recentIds.map(id => items.find(project => project.id === id)!)
   const filtered = source.filter(project => (project.id + ' ' + project.title).toLowerCase().includes(query))
   function openProject(id: string) {
     if (submitting) return
     updatePrefs({ ...prefs, recent: [id, ...prefs.recent.filter(old => old !== id)].slice(0, 100) })
+    setAdministration(false)
     setParams({ project: id })
   }
   function newProject() {
     if (submitting || (hasDraft(draft) && !window.confirm('Discard the saved initiation draft and start a new project?'))) return
     updateDraft(emptyDraft)
+    setAdministration(false)
     setParams({})
   }
   return <>
@@ -276,9 +283,11 @@ export function GateProjectsPage() {
         {canInitiate && <><Button onClick={newProject} disabled={submitting}>Initiate New Project</Button>
         <p className="text-sm text-text-subdued">Start a project request</p></>}
         {!prefs.collapsed && <>
-        <Button variant="secondary" disabled={submitting} onClick={() => { setQueueOnly(true); setViewAll(false); setSearch('') }} aria-pressed={queueOnly}>My Work Queue ({actionable.length})</Button>
+        <Button variant="secondary" disabled={submitting} onClick={() => { setQueueOnly(true); setFavoritesOnly(false); setViewAll(false); setSearch('') }} aria-pressed={queueOnly}>My Work Queue ({actionable.length})</Button>
         <h2 className="heading-3">My Projects</h2>
-        <Button variant="secondary" onClick={() => { setQueueOnly(false); setViewAll(!viewAll); setSearch('') }} aria-pressed={viewAll && !queueOnly}>{viewAll && !queueOnly ? 'Show recent projects' : 'View All My Projects'}</Button>
+        <Button variant="secondary" onClick={() => { setQueueOnly(false); setFavoritesOnly(false); setViewAll(!viewAll); setSearch('') }} aria-pressed={viewAll && !queueOnly}>{viewAll && !queueOnly ? 'Show recent projects' : 'View All My Projects'}</Button>
+        <Button variant="secondary" aria-pressed={favoritesOnly} onClick={()=>{setQueueOnly(false);setViewAll(false);setFavoritesOnly(!favoritesOnly);setSearch('')}}>Favorite Projects</Button>
+        <GateAdministration.Entry onClick={()=>{setAdministration(true);setParams({})}}/>
         {projects.isPending && <p role="status">Loading projects…</p>}
         {projects.isError && <><PageMessage variant="error" title="Unable to load projects" /><Button variant="secondary" onClick={() => void projects.refetch()}>Retry</Button></>}
         {projects.isSuccess && filtered.length === 0 && <p>No matching projects.</p>}
@@ -292,7 +301,7 @@ export function GateProjectsPage() {
         </>}
       </aside>
       <div className="min-w-0">
-        {!selected ? (canInitiate ? <ProjectSubmission draft={draft} onDraft={updateDraft} saved={saved} onSubmitting={setSubmitting} onSubmitted={id => { updateDraft(emptyDraft); updatePrefs({ ...prefs, recent: [id, ...prefs.recent.filter(old => old !== id)].slice(0, 100) }); setParams({ project: id }) }} /> : <PageMessage variant="informative" title="Select an assigned project" />) :
+        {administration ? <GateAdministration.Panel/> : !selected ? (canInitiate ? <ProjectSubmission draft={draft} onDraft={updateDraft} saved={saved} onSubmitting={setSubmitting} onSubmitted={id => { updateDraft(emptyDraft); updatePrefs({ ...prefs, recent: [id, ...prefs.recent.filter(old => old !== id)].slice(0, 100) }); setParams({ project: id }) }} /> : <PageMessage variant="informative" title="Select an assigned project" />) :
           detail.isPending ? <p role="status">Loading project…</p> :
           detail.isError ? <><PageMessage variant="error" title="Project unavailable" /><Button variant="secondary" onClick={() => void detail.refetch()}>Retry</Button></> :
           detail.data && <ProjectReference key={detail.data.id} project={detail.data} />}

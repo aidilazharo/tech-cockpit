@@ -69,6 +69,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   const p = url.pathname, method = init.method ?? 'GET'
   const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
   if (p === '/api/v1/me' && method === 'GET') return response(syntheticMe)
+  if(p===GATE+'/administration'&&method==='GET')return response({staff:STAFF,governance:null,master:{routes:demoOptions.filter(x=>x.portfolio!=='Technology').map(x=>({portfolio:x.portfolio,staffId:DEMO_LEAD})),initiatives:demoOptions.flatMap(x=>x.initiatives.map(i=>({...i,portfolioId:x.portfolio,year:2027,approved:true,mappingVerified:true})))},centres:syntheticCentres(),mode:'synthetic-configuration'})
   if(p===GATE+'/fx-rates'){
     const current=fxRecord(db);if(method==='GET')return response({...current,canEdit:true});
     if(method!=='PUT')return error(405,'Method not supported');
@@ -130,6 +131,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
       recordEvent(db,id,'gate.synthetic.'+WorkflowAction.parse(body).action)
       return response({state:next,canSimulate:true,allowedActions:[...actionsForStep(next.step),...picActions(next)]})
     }
+    if(action==='draft'&&method==='GET'&&['projectApproval','financialChargeCode'].includes(String(project.workflowStage))){const v=workflowRecord(db,id)?.versions.at(-1);if(v)return response({revision:v.draftRevision,updatedAt:v.submittedAt,data:v.snapshot})}
     if (action === 'draft') return project.workflowStage === 'architectureDiscovery' ? draftRequest(db, 'approval:' + id, method, body, true) : error(409, 'Complete team assignment first')
     // Explicit single-session simulation: assigned role is a fixture, actor remains ADMIN.
     if(action==='replacement-candidates'&&method==='GET'&&project.workflowStage==='portfolioLead'&&project.portfolio==='Technology')return response({items:STAFF.filter(x=>x.id!==ADMIN)})

@@ -49,6 +49,10 @@ export class GateProjectsController {
   @Authenticated('Manage explicitly authorized synthetic yearly exchange rates')
   async saveFxRates(@CurrentPrincipal() principal:Principal,@ZodBody(FxWrite) body:FxWrite,@Res({passthrough:true}) res:Response){trace(res,'BR-063','COC-2702');return this.projects.saveFxRates(principal,body);}
 
+  @Get('administration')
+  @Authenticated('Read authorized synthetic PMO configuration')
+  async administration(@CurrentPrincipal() principal:Principal,@Res({passthrough:true}) res:Response){trace(res,'BR-072','COC-2786, COC-2791');return this.projects.administration(principal);}
+
   @Get('options')
   @Authenticated('Read configured synthetic initiation options')
   async options(@CurrentPrincipal() principal: Principal, @Res({ passthrough: true }) res: Response) {

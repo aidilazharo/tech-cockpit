@@ -24,6 +24,10 @@
 - Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
 - Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
 
+## Extended synthetic read scopes
+
+- Configured PMO users/admins and executive viewers read all projects; explicit portfolio grants read only matching portfolio; architecture read scope follows discovery; Finance read scope includes EXCO-approved projects. Independent decision authority remains unchanged. Approved package snapshots available read-only. PMO administration entry displays authorized configuration and FX administration. Master/role editing and time-limited support delegation still require approved configuration. Tests deferred.
+
 ## Completion status
 
 | Metric | Count |

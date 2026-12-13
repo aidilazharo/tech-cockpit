@@ -5,7 +5,7 @@ import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
 import { activeCentre,readCentres,syntheticArchitecture } from './gate-reference.js';
-import { GovernanceConfig, actorActions, governanceRead, projectParticipant, teamMember } from './gate-governance.js';
+import { GovernanceConfig, actorActions, governanceRead, projectParticipant, teamMember, hasWiderRead, isPmoAdmin } from './gate-governance.js';
 import { WorkflowState, WorkflowError, transition, stageFor, malaysiaDate, returnedChangesAllowed, type WorkflowAction } from './gate-workflow.js';
 import { FX_KEY,FxRates,syntheticRates,invalidFx,type FxWrite } from './gate-fx.js';
 import { GateDraft } from './gate-draft.entity.js';
@@ -38,7 +38,7 @@ export class GateProjectsService {
     catch { throw new ConflictException('Synthetic GATE master configuration is invalid'); }
   }
 
-  private fxAdmin(principal:Principal){return principal.isSystemAdmin&&principal.user.username===SQLITE_DEV_USERNAME&&process.env.GATE_SYNTHETIC_WORKFLOW==='true';}
+  private fxAdmin(principal:Principal){return isPmoAdmin(this.governance(),principal.user.id)||(principal.isSystemAdmin&&principal.user.username===SQLITE_DEV_USERNAME&&process.env.GATE_SYNTHETIC_WORKFLOW==='true');}
   private async fxRecord(em:EntityManager){
     const row=await em.findOne(GateDraft,{id:FX_KEY});
     return {revision:row?.revision??0,rates:row?FxRates.parse(JSON.parse(row.payload)):syntheticRates()};
@@ -54,6 +54,14 @@ export class GateProjectsService {
       em.create(AuditLog,{action:'gate.fx.updated',actorUserId:principal.user.id,authMethod:principal.auth.method,sessionId:principal.auth.sessionId??null,resourceType:'gate-master',resourceId:FX_KEY,changes:{before:{rates:current.rates},after:{rates:input.rates}},metadata:{synthetic:true,br:'BR-063'}});
       await em.flush();return {revision,rates:input.rates,canEdit:true};
     });
+  }
+
+  async administration(principal:Principal){
+    await this.authorize(principal);
+    if(!this.fxAdmin(principal))throw new ForbiddenException('Synthetic PMO administration required');
+    const governance=this.governance(),master=this.master();
+    const staff=(await this.activeSyntheticStaff(this.em.fork())).map(user=>({id:user.id,name:(user.firstName+' '+user.lastName).trim()||user.username}));
+    return {staff,governance,master,centres:this.centres(),mode:'synthetic-configuration' as const};
   }
 
   async options(principal: Principal) {
@@ -84,12 +92,12 @@ export class GateProjectsService {
   async list(principal: Principal) {
     await this.authorize(principal);
     const em=this.em.fork(),g=this.governance(),id=principal.user.id;
-    const enterprise=!!g&&[g.eaId,g.tbpId,g.financeId,...g.sponsorIds,...g.viewerIds].includes(id);
+    const enterprise=hasWiderRead(g,id);
     const direct=await em.find(GateProject,this.scope(id),{orderBy:{submittedAt:'desc',id:'desc'},limit:100});
     if(!enterprise)return direct;
     const visible=new Map(direct.map(project=>[project.id,project]));
     // Synthetic development dataset only; authorization is evaluated before returning any project.
-    const candidates=await em.find(GateProject,{workflowStage:{$in:['architectureDiscovery','projectApproval','financialChargeCode']}},{orderBy:{submittedAt:'desc',id:'desc'}});
+    const candidates=await em.find(GateProject,{},{orderBy:{submittedAt:'desc',id:'desc'}});
     for(const project of candidates){if(!visible.has(project.id)&&governanceRead(project,await this.workflowState(em,project.id),id,g))visible.set(project.id,project);}
     return [...visible.values()].sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt)||b.id.localeCompare(a.id)).slice(0,100);
   }
@@ -200,7 +208,15 @@ export class GateProjectsService {
   }
 
   async approvalDraft(principal: Principal, id: string) {
-    const { key } = await this.approvalKey(principal, id);
+    const project=await this.get(principal,id);
+    if(!['architectureDiscovery','projectApproval','financialChargeCode'].includes(project.workflowStage))throw new ConflictException('Draft preparation not started');
+    const state=await this.workflowState(this.em.fork(),id);
+    const version=state?.versions.at(-1);
+    if(!projectParticipant(project,principal.user.id)&&version)return {revision:version.draftRevision,updatedAt:version.submittedAt,data:version.snapshot};
+    if(project.workflowStage!=='architectureDiscovery'&&version)return {revision:version.draftRevision,updatedAt:version.submittedAt,data:version.snapshot};
+    const g=this.governance();
+    if(!projectParticipant(project,principal.user.id)&&!g?.pmoUserIds.includes(principal.user.id)&&!g?.pmoAdminIds.includes(principal.user.id)&&!g?.viewerIds.includes(principal.user.id)&&!g?.portfolioViewers.some(row=>row.staffId===principal.user.id&&row.portfolio===project.portfolio))throw new ForbiddenException('Draft scope not granted');
+    const key='approval:'+id;
     const record = await this.readDraft(key);
     return { ...record, data: record.data === null ? null : ApprovalData.parse(record.data) };
   }

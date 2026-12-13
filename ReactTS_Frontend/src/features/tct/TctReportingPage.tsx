@@ -14,6 +14,7 @@ import { useTctReportingContext } from './reporting-context'
 import { TctNarrativeEditor, TctNarrativeView } from './TctNarrative'
 import { TctUploadPanel } from './TctUploadPanel'
 import { TctWorkflowPanel } from './TctWorkflowPanel'
+import { TctSyntheticKpi } from './TctSyntheticKpi'
 
 const PATH = '/api/v1/dev/tct/commentary'
 const KEY = ['tct', 'commentary'] as const
@@ -50,7 +51,7 @@ function Dashboard({ options, userId }: { options: ReportingOptions; userId: str
           return <article key={card.id} aria-label={card.label} className="flex min-w-0 flex-col gap-2 rounded-card border border-divider-default p-3">
             <h3 className="break-words text-sm font-semibold">{card.label}</h3>
             {section === '1/5' && <p className="text-sm text-text-subdued">KPI data unavailable</p>}
-            {section === '2/5' && !editablePerformance ? <p className="text-sm text-text-subdued">{card.id === 'expense' ? 'Actual: awaiting verified Expense Ratio result' : 'Target / Actual: not available'}</p> :
+            {section === '2/5' && !editablePerformance ? <TctSyntheticKpi card={card.id} context={context} userId={userId}/> :
               <><TctNarrativeView value={note?.text ?? ''}/>
                 <Button variant="tertiary" size="md" aria-label={'Edit ' + card.label} disabled={!data.isSuccess || !!editing || mutation.isPending} onClick={() => { mutation.reset(); setEditing({ context: { ...context }, section, card: card.id, label: card.label, text: note?.text ?? '', revision: note?.revision ?? 0 }) }}>Edit</Button></>}
           </article>

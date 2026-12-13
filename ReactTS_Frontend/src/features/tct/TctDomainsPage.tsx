@@ -16,7 +16,7 @@ import { syntheticReportingIdentityAllowed } from '../../../../NestJS_Backend/sr
 const PATH='/api/v1/dev/tct/domains'
 const KEY=['tct','domain-reports'] as const
 const ReportSchema=z.object({domain:z.string().refine(isDomain),year:z.string(),month:z.string(),revision:z.number().int().positive(),status:z.enum(['Draft','Submitted','Published','Locked']),metrics:z.record(z.string(),z.number().nullable()),commentary:z.string(),actor:z.string(),updatedAt:z.iso.datetime(),decision:z.object({action:z.string(),reason:z.string(),approvalRef:z.string()}).optional()}).transform(row=>row as DomainReport)
-const ReportsSchema=z.object({items:z.array(ReportSchema)})
+export const ReportsSchema=z.object({items:z.array(ReportSchema)})
 const name=(domain:Domain)=>domain==='System Availability'?'Infrastructure Stability':domain
 const format=(value:number|null,label:string)=>value==null?'Not available':label.endsWith('(MYR)')?new Intl.NumberFormat('en-MY',{style:'currency',currency:'MYR'}).format(value):label.endsWith('(%)')?value.toFixed(2)+'%':value.toLocaleString('en-MY')
 function Fields({domain,metrics,update,disabled}:{domain:Domain;metrics:Metrics;update?:(key:string,value:number|null)=>void;disabled?:boolean}) {

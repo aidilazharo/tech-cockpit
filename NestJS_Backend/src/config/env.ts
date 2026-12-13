@@ -153,6 +153,11 @@ export class EnvValidationError extends Error {
 
 /** Validates and types the environment. Error messages name keys, never values. */
 export function parseEnv(source: Record<string, string | undefined>): Env {
+  // The HTTP application still relies on PostgreSQL RLS, locks and migrations.
+  // The isolated SQLite developer tool does not use parseEnv or any production credentials.
+  if (source.DB_DRIVER !== undefined && source.DB_DRIVER !== 'postgresql') {
+    throw new EnvValidationError(['DB_DRIVER: HTTP runtime requires postgresql; use npm run db:sqlite for the isolated SQLite development database']);
+  }
   const result = refinedEnvSchema.safeParse(source);
   if (!result.success) {
     throw new EnvValidationError(

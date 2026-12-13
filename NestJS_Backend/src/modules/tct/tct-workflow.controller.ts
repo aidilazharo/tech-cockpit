@@ -1,4 +1,4 @@
-import {BadRequestException,Controller,Get,Put,Query,Res} from '@nestjs/common';
+import {BadRequestException,Controller,Get,Put,Query,Res,Param} from '@nestjs/common';
 import {ApiExcludeController} from '@nestjs/swagger';
 import type {Response} from 'express';
 import {z} from 'zod';
@@ -18,6 +18,9 @@ export class TctWorkflowController{
  @Get()
  @Authenticated('Read synthetic reporting data')
  async read(@CurrentPrincipal() principal:Principal,@Query() query:unknown,@Res({passthrough:true}) res:Response){res.set('Cache-Control','no-store');return this.service.read(principal,parseContext(query))}
+ @Get('versions/:revision')
+ @Authenticated('Read a retained synthetic reporting revision')
+ async version(@CurrentPrincipal() principal:Principal,@Query() query:unknown,@Param('revision') raw:string,@Res({passthrough:true}) res:Response){if(!/^[1-9]\d*$/.test(raw))throw new BadRequestException('Invalid revision');res.set('Cache-Control','no-store');return this.service.version(principal,parseContext(query),Number(raw))}
  @Put()
  @Authenticated('Update synthetic reporting data')
  async write(@CurrentPrincipal() principal:Principal,@Query() query:unknown,@ZodBody(Input) cmd:Command,@Res({passthrough:true}) res:Response){res.set('Cache-Control','no-store');res.set('X-BR-ID','BR-076');return this.service.write(principal,parseContext(query),cmd)}

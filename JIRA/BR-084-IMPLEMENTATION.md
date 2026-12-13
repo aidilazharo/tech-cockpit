@@ -22,6 +22,10 @@
 
 - COC-2927/2928/2929: synthetic machine draft source metadata, exact-version review, explicit confirmation and simulated publication with source validation. Existing production permissions and live AI readiness remain disabled. Snapshot history preserves prior drafts; no approved commentary overwritten. Formal verification deferred.
 
+## Publication evidence and retrieval increment
+
+- COC-2928/2929: retain separate immutable review and publication records, exact source-linked summary version, monotonic section version counters across source refresh, and authorized context-scoped retrieval of prior workflow revisions in both SQLite runtimes. No actual enterprise sign-off asserted. Formal verification deferred.
+
 ## Completion status
 
 | Metric | Count |

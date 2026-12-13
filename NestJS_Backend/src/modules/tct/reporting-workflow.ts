@@ -8,7 +8,7 @@ export type Threshold={driver:string;version:number;effective:string;min:number;
 export const CATEGORIES=['Investment','VONB','OPEX Savings','Claims Savings'] as const;
 export type Context={year:string;month:string;function:string};
 export type Row={category:string;label:string;value:number;source:string;actor:string;recordedAt:string};
-export type Snapshot=Context&{revision:number;rows:Row[];thresholds?:Threshold[];projects?:SyntheticProject[];pmoReference?:string;summaryEnabled?:boolean;summaries?:Summary[];actor:string;updatedAt:string};
+export type Snapshot=Context&{revision:number;rows:Row[];thresholds?:Threshold[];projects?:SyntheticProject[];pmoReference?:string;summaryEnabled?:boolean;summaries?:Summary[];summarySequence?:Partial<Record<'3/5'|'4/5',number>>;actor:string;updatedAt:string};
 export type Command={action:string;revision:number;category?:string;csv?:string;label?:string;value?:number;reason?:string;confirmed?:boolean;source?:string;driver?:string;effective?:string;min?:number;max?:number;amber?:number;green?:number;direction?:'higher'|'lower';reference?:string;projects?:unknown;enabled?:boolean;section?:'3/5'|'4/5';summaryVersion?:number};
 export type Issue={row:number;field:string;value:string;reason:string};
 export class WorkflowError extends Error {constructor(message:string,readonly details:Issue[]=[]){super(message)}}
@@ -51,7 +51,9 @@ export function transition(current:Snapshot,cmd:Command,actor:string,now:string)
  else if(cmd.action==='pmo'){
   if(!text(cmd.reference)||!cmd.reference.startsWith('SYNTH-'))fail('Synthetic mapping reference required');
   confirm();const projects=parseSyntheticProjects(cmd.projects,current);if(!projects)fail('Invalid project contract, source or reporting tags');
-  next.projects=projects;next.pmoReference=cmd.reference;next.summaries=[];
+  next.projects=projects;next.pmoReference=cmd.reference;
+  next.summarySequence={...current.summarySequence};for(const s of current.summaries??[])next.summarySequence[s.section]=Math.max(next.summarySequence[s.section]??0,s.version);
+  next.summaries=[];
  }
  else if(cmd.action==='summary-enable'){
   if(typeof cmd.enabled!=='boolean')fail('Explicit enablement required');confirm();next.summaryEnabled=cmd.enabled;
@@ -59,7 +61,8 @@ export function transition(current:Snapshot,cmd:Command,actor:string,now:string)
  else if(cmd.action==='generate'){
   const section=cmd.section;const projects=current.projects??[];
   if(!section||!canPrepareAiUpdate(current.summaryEnabled===true,projects.length>0&&typeof current.pmoReference==='string'&&current.pmoReference.startsWith('SYNTH-'),true,section))fail('Synthetic summary enablement and mapped project source required');
-  const prior=current.summaries?.find(s=>s.section===section);const draft=generateSyntheticSummary(projects,section,(prior?.version??0)+1,now);if(!draft)fail('No supported project facts');
+  const prior=current.summaries?.find(s=>s.section===section);const version=Math.max(prior?.version??0,current.summarySequence?.[section]??0)+1;const draft=generateSyntheticSummary(projects,section,version,now);if(!draft)fail('No supported project facts');
+  next.summarySequence={...current.summarySequence,[section]:version};
   next.summaries=[...(current.summaries??[]).filter(s=>s.section!==section),draft];
  }
  else if(cmd.action==='review-summary'||cmd.action==='publish-summary'){
@@ -72,7 +75,7 @@ export function transition(current:Snapshot,cmd:Command,actor:string,now:string)
    next.summaries=(current.summaries??[]).map(s=>s.section===draft.section?{...s,state:'Reviewed',review:{version:draft.version,reference:cmd.reference!,reason:cmd.reason!.trim(),actor,at:now}}:s);
   }else{
    if(draft.state!=='Reviewed'||!draft.review||!aiPublicationAllowed(true,draft.machine,draft.sources,String(draft.version),String(draft.review.version),draft.review.reference,true))fail('Matching reviewed version required');
-   next.summaries=(current.summaries??[]).map(s=>s.section===draft.section?{...s,state:'Published'}:s);
+   next.summaries=(current.summaries??[]).map(s=>s.section===draft.section?{...s,state:'Published',publication:{version:draft.version,reference:cmd.reference!,reason:cmd.reason!.trim(),actor,at:now}}:s);
   }
  }
  else fail('Unknown command');

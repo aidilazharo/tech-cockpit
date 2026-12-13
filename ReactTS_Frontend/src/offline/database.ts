@@ -104,6 +104,13 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     db.run('INSERT INTO tct_upload VALUES(?,?,?,?,?,?,?,?)',[receipt.id,receipt.year,receipt.month,receipt.function,ADMIN,receipt.receivedAt,JSON.stringify(receipt),input.content])
     return response(receipt,201)
   }
+  if (p.startsWith('/api/v1/dev/tct/workflow/versions/') && method==='GET') {
+    const raw=p.slice('/api/v1/dev/tct/workflow/versions/'.length), revision=Number(raw)
+    const context={year:url.searchParams.get('year')??'',month:url.searchParams.get('month')??'',function:url.searchParams.get('function')??''}
+    if(!/^[1-9]\d*$/.test(raw)||!Number.isSafeInteger(revision)||!validContext(context))return error(400,'Invalid reporting revision or context')
+    const row=rows(db,'SELECT payload FROM tct_workflow WHERE year=? AND month=? AND fn=? AND revision=?',[context.year,context.month,context.function,revision])[0]
+    return row?response(JSON.parse(String(row.payload))):error(404,'Reporting revision not found')
+  }
   if (p === '/api/v1/dev/tct/workflow' && (method === 'GET' || method === 'PUT')) {
     const context={year:url.searchParams.get('year')??'',month:url.searchParams.get('month')??'',function:url.searchParams.get('function')??''}
     if(!validContext(context))return error(400,'Invalid reporting context')

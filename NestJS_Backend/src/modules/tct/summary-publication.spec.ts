@@ -14,6 +14,11 @@ describe('BR-084 synthetic summary publication',()=>{
   const reviewed=transition(draft,{...decision,action:'review-summary'},actor,now);
   const published=transition(reviewed,{...decision,revision:4,reference:'SYNTH-PUB',action:'publish-summary'},actor,now);
   expect(published.summaries?.[0].state).toBe('Published');
+  expect(published.summaries?.[0].publication).toMatchObject({version:1,reference:'SYNTH-PUB',actor});
+  const reimport=transition(published,{action:'pmo',revision:5,projects:[p],reference:'SYNTH-MAP2',reason:'Refresh',confirmed:true},actor,now);
+  expect(reimport.summaries).toEqual([]);
+  const nextDraft=transition(reimport,{action:'generate',revision:6,section:'3/5'},actor,now);
+  expect(nextDraft.summaries?.[0].version).toBe(2);
   expect(draft.summaries?.[0].state).toBe('Draft');
  });
 });

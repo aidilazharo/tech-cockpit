@@ -15,11 +15,12 @@ export function SideNav({ compact = false, onNavigate }: { compact?: boolean; on
   const { t } = useTranslation()
   const can = useCan()
   const canTrace = useAuthStore(state => canViewBrTracker(state.me))
+  const gateStaff=useAuthStore(state=>!!state.me&&(canViewBrTracker(state.me)||(import.meta.env.VITE_SQLITE_LOCAL_DEV==='true'&&state.me.authMethod==='session'&&!state.me.user.isExternal&&state.me.user.email.endsWith('@example.invalid'))))
   const traceEnabled = useTraceStore(state => state.enabled)
   const sections = NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter(
-      (item) => (!item.devTrackerOnly || canTrace) && (!item.traceOnly || (canTrace && traceEnabled)) && (!item.permission || (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can)),
+      (item) => (!item.gateStaffOnly || gateStaff) && (!item.devTrackerOnly || canTrace) && (!item.traceOnly || (canTrace && traceEnabled)) && (!item.permission || (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can)),
     ),
   })).filter((section) => section.items.length > 0)
 

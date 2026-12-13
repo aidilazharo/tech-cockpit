@@ -248,7 +248,7 @@ export function GateProjectsPage() {
   const items = projects.data?.items ?? []
   const visible = new Set(items.map(project => project.id))
   const recentIds = [...new Set(prefs.recent.filter(id => visible.has(id)))].slice(0, 3)
-  const actionable = items.filter(project => (project.workflowStage === 'portfolioLead' && (project.canConfirmLead ?? true)) || (project.workflowStage === 'projectTeam' && (project.canAssignTeam ?? true)))
+  const actionable = items.filter(project => project.canWorkflowAct || (project.workflowStage === 'portfolioLead' && (project.canConfirmLead ?? true)) || (project.workflowStage === 'projectTeam' && (project.canAssignTeam ?? true)))
   const query = search.trim().toLowerCase()
   const source = queueOnly ? actionable : viewAll || query ? items : recentIds.map(id => items.find(project => project.id === id)!)
   const filtered = source.filter(project => (project.id + ' ' + project.title).toLowerCase().includes(query))
@@ -285,7 +285,7 @@ export function GateProjectsPage() {
             <button type="button" aria-label={'Favorite ' + project.id} aria-pressed={prefs.favorites.includes(project.id)} onClick={() => updatePrefs({ ...prefs, favorites: prefs.favorites.includes(project.id) ? prefs.favorites.filter(id => id !== project.id) : [...prefs.favorites, project.id] })}>{prefs.favorites.includes(project.id) ? '★' : '☆'}</button>
           </div>)}
         </div>
-        <p className="text-sm text-text-subdued">{queueOnly ? 'Pending lead and team assignments in the available project list.' : viewAll || query ? 'Showing up to 100 most recently submitted projects.' : 'Up to three recently accessed projects.'}</p>
+        <p className="text-sm text-text-subdued">{queueOnly ? 'Pending assignments and authorized governance actions in the available project list.' : viewAll || query ? 'Showing up to 100 most recently submitted projects.' : 'Up to three recently accessed projects.'}</p>
         </>}
       </aside>
       <div className="min-w-0">

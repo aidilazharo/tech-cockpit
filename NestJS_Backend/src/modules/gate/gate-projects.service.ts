@@ -4,6 +4,7 @@ import { SQLITE_DEV_USERNAME } from '../../database/sqlite-runtime.js';
 import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
+import { GovernanceConfig, actorActions, governanceRead, projectParticipant, teamMember } from './gate-governance.js';
 import { WorkflowState, WorkflowError, transition, stageFor, malaysiaDate, type WorkflowAction } from './gate-workflow.js';
 import { GateDraft } from './gate-draft.entity.js';
 import { ApprovalData, InitiationData, type ApprovalWrite, type InitiationWrite } from './gate-draft.schemas.js';
@@ -49,15 +50,34 @@ export class GateProjectsService {
     }) };
   }
 
+  private governance() {
+    const raw=process.env.GATE_SYNTHETIC_GOVERNANCE_JSON;
+    if(!raw)return null;
+    try{return GovernanceConfig.parse(JSON.parse(raw));}catch{throw new ConflictException('Synthetic governance configuration invalid');}
+  }
+
+  private async workflowState(em:EntityManager,id:string) {
+    const row=await em.findOne(GateDraft,{id:'workflow:'+id});
+    return row?WorkflowState.parse(JSON.parse(row.payload)):null;
+  }
+
   async list(principal: Principal) {
     await this.authorize(principal);
-    return this.em.fork().find(GateProject, this.scope(principal.user.id), { orderBy: { submittedAt: 'desc', id: 'desc' }, limit: 100 });
+    const em=this.em.fork(),g=this.governance(),id=principal.user.id;
+    const enterprise=!!g&&[g.eaId,g.tbpId,g.financeId,...g.sponsorIds,...g.viewerIds].includes(id);
+    const direct=await em.find(GateProject,this.scope(id),{orderBy:{submittedAt:'desc',id:'desc'},limit:100});
+    if(!enterprise)return direct;
+    const visible=new Map(direct.map(project=>[project.id,project]));
+    // Synthetic development dataset only; authorization is evaluated before returning any project.
+    const candidates=await em.find(GateProject,{workflowStage:{$in:['architectureDiscovery','projectApproval','financialChargeCode']}},{orderBy:{submittedAt:'desc',id:'desc'}});
+    for(const project of candidates){if(!visible.has(project.id)&&governanceRead(project,await this.workflowState(em,project.id),id,g))visible.set(project.id,project);}
+    return [...visible.values()].sort((a,b)=>b.submittedAt.localeCompare(a.submittedAt)||b.id.localeCompare(a.id)).slice(0,100);
   }
 
   async get(principal: Principal, id: string) {
     await this.authorize(principal);
-    const project = await this.em.fork().findOne(GateProject, { id, ...this.scope(principal.user.id) });
-    if (!project) throw new NotFoundException('Project not found');
+    const em=this.em.fork(),project=await em.findOne(GateProject,{id});
+    if(!project||!governanceRead(project,projectParticipant(project,principal.user.id)?null:await this.workflowState(em,id),principal.user.id,this.governance()))throw new NotFoundException('Project not found');
     return project;
   }
 
@@ -144,6 +164,7 @@ export class GateProjectsService {
 
   private async approvalKey(principal: Principal, id: string) {
     const project = await this.get(principal, id);
+    if (!projectParticipant(project,principal.user.id)) throw new ForbiddenException('Only project participants can read editable drafts');
     if (project.workflowStage !== 'architectureDiscovery') throw new ConflictException('Complete team assignment before draft preparation');
     return { key: 'approval:' + id, canEdit: [project.proposedLeadId, project.workstreamLeadId, project.productManagerId].includes(principal.user.id) };
   }
@@ -210,21 +231,32 @@ export class GateProjectsService {
 
   async workflow(principal: Principal, id: string) {
     const project = await this.get(principal,id);
-    const row = await this.em.fork().findOne(GateDraft,{id:'workflow:'+id});
-    return {state:row?WorkflowState.parse(JSON.parse(row.payload)):null,canSimulate:this.canSimulate(principal,project)};
+    const state=await this.workflowState(this.em.fork(),id),canSimulate=this.canSimulate(principal,project);
+    const allowedActions=project.workflowStage==='architectureDiscovery'||project.workflowStage==='projectApproval'||project.workflowStage==='financialChargeCode'?actorActions(project,state,principal.user.id,this.governance(),canSimulate):[];
+    return {state,canSimulate,allowedActions};
   }
 
   async workflowAction(principal: Principal,id: string,input: WorkflowAction) {
     const project=await this.get(principal,id);
-    if(!this.canSimulate(principal,project))throw new ForbiddenException('Explicit synthetic workflow authorization required');
+    const governance=this.governance();
+    const initial=await this.workflowState(this.em.fork(),id);
+    if(!actorActions(project,initial,principal.user.id,governance,this.canSimulate(principal,project)).includes(input.action))throw new ForbiddenException('Assigned synthetic workflow action required');
     try {
       return await this.em.fork().transactional(async em=>{
-        const locked=await em.findOne(GateProject,{id,initiatorId:principal.user.id});
-        if(!locked||!this.canSimulate(principal,locked))throw new ForbiddenException('Synthetic workflow scope changed');
+        const locked=await em.findOne(GateProject,{id});
+        if(!locked)throw new NotFoundException('Project not found');
+        const canSimulate=this.canSimulate(principal,locked);
         const key='workflow:'+id,row=await em.findOne(GateDraft,{id:key});
         const prior=row?WorkflowState.parse(JSON.parse(row.payload)):null;
+        if(!actorActions(locked,prior,principal.user.id,governance,canSimulate).includes(input.action))throw new ForbiddenException('Synthetic workflow scope changed');
         if(locked.workflowStage!==(prior?stageFor(prior):'architectureDiscovery'))throw new ConflictException('Complete required stages first');
         const draft=await em.findOne(GateDraft,{id:'approval:'+id});
+        if(input.action==='submit'&&!canSimulate){
+          if(!governance||!draft)throw new ForbiddenException('Configured synthetic approvers and saved draft required');
+          const snapshot=ApprovalData.parse(JSON.parse(draft.payload)),active=(await this.activeSyntheticStaff(em)).map(user=>user.id);
+          const approvers=[governance.eaId,snapshot.sponsor,governance.tbpId,governance.financeId];
+          if(!governance.sponsorIds.includes(snapshot.sponsor)||!approvers.every(actor=>active.includes(actor)&&!teamMember(locked,actor)&&actor!==locked.initiatorId))throw new ForbiddenException('Assigned active, separate synthetic approval actors required; enter configured sponsor staff UUID');
+        }
         const now=new Date(),at=now.toISOString();
         const next=transition(prior,input,draft?{revision:draft.revision,data:JSON.parse(draft.payload)}:null,principal.user.id,at,malaysiaDate(now));
         const payload=JSON.stringify(next);
@@ -234,7 +266,7 @@ export class GateProjectsService {
         if(changed!==1)throw new ConflictException('Project changed');
         em.create(AuditLog,{action:'gate.synthetic.'+input.action,actorUserId:principal.user.id,authMethod:principal.auth.method,sessionId:principal.auth.sessionId??null,resourceType:'gate-project',resourceId:id,changes:{before:{step:prior?.step??'Draft',revision:prior?.revision??0},after:{step:next.step,revision:next.revision}},metadata:{synthetic:true,version:next.versions.length,notificationStatus:'not-sent-development-only'}});
         await em.flush();
-        return {state:next,canSimulate:true};
+        return {state:next,canSimulate,allowedActions:actorActions(locked,next,principal.user.id,governance,canSimulate)};
       });
     }catch(error){if(error instanceof WorkflowError)throw new ConflictException(error.message);if(error instanceof Error&&/unique constraint|SQLITE_BUSY|database is locked/i.test(error.message))throw new ConflictException('Concurrent workflow change; reload');throw error;}
   }

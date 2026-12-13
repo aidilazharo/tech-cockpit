@@ -38,7 +38,7 @@ export class GateProjectsController {
   async list(@CurrentPrincipal() principal: Principal, @Res({ passthrough: true }) res: Response) {
     const projects = await this.projects.list(principal);
     trace(res, 'BR-058', 'COC-2658, COC-2660');
-    return { items: projects.map(project => view(project, principal)) };
+    return { items: await Promise.all(projects.map(async project => ({...view(project,principal),canWorkflowAct:(await this.projects.workflow(principal,project.id)).allowedActions.length>0}))) };
   }
 
   @Get('options')

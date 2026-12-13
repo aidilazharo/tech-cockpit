@@ -8,7 +8,12 @@ const Version=z.strictObject({number:z.number().int().positive(),draftRevision:z
 const Event=z.strictObject({sequence:z.number().int().positive(),version:z.number().int().nonnegative(),role:z.string(),action:z.string(),actor:z.string(),at:z.string(),comment:z.string(),notification:z.literal('simulated-not-sent')});
 export const WorkflowState=z.strictObject({revision:z.number().int().nonnegative(),step:z.enum(['Draft','EA','EXCO','Returned','TBP','Date Confirmation','Finance','Execution']),versions:z.array(Version),history:z.array(Event),returnedBy:z.enum(['EA','EXCO']).nullable(),eaSource:z.number().int().positive().nullable(),excoDate:date.nullable(),tbpAt:z.string().nullable(),executionStart:date.nullable(),executionEnd:date.nullable(),dateTreatment:z.string().nullable(),centre:z.string().nullable(),centreReason:z.string().nullable(),capex:z.string().nullable(),opex:z.string().nullable(),chargeCode:z.string().nullable(),assetNote:z.string().nullable(),financeAt:z.string().nullable()});
 export type WorkflowState=z.infer<typeof WorkflowState>;
-export const WorkflowEnvelope=z.strictObject({state:WorkflowState.nullable(),canSimulate:z.boolean()});
+export const ActionName=WorkflowAction.shape.action;
+export type ActionName=z.infer<typeof ActionName>;
+export function actionsForStep(step:WorkflowState['step']):ActionName[]{
+ switch(step){case 'Draft':case 'Returned':return ['submit'];case 'EA':case 'EXCO':return ['approve','return'];case 'TBP':return ['tbp'];case 'Date Confirmation':return ['retain-dates','revise-dates'];case 'Finance':return ['confirm-centre','revise-centre','finance-complete'];default:return [];}
+}
+export const WorkflowEnvelope=z.strictObject({state:WorkflowState.nullable(),canSimulate:z.boolean(),allowedActions:z.array(ActionName).default([])});
 export class WorkflowError extends Error {}
 const requireFact=(ok:unknown,msg:string)=>{if(!ok)throw new WorkflowError(msg);};
 export function initialWorkflow():WorkflowState{return {revision:0,step:'Draft',versions:[],history:[],returnedBy:null,eaSource:null,excoDate:null,tbpAt:null,executionStart:null,executionEnd:null,dateTreatment:null,centre:null,centreReason:null,capex:null,opex:null,chargeCode:null,assetNote:null,financeAt:null};}

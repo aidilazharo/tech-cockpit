@@ -8,6 +8,7 @@ import { ACCESS_COOKIE, readCookie } from '../auth/session-cookies.js';
 import { SessionService } from '../auth/session.service.js';
 import { AccessService } from './access.service.js';
 import type { Principal } from './principal.js';
+import { SQLITE_DEV_USERNAME } from '../../database/sqlite-runtime.js';
 
 const BEARER = /^Bearer (\S+)$/;
 
@@ -31,18 +32,24 @@ export class AuthService {
       if (!match) return null;
       const key = await this.apiKeys.authenticate(match[1]);
       if (!key) return null;
-      return this.access.loadPrincipal(key.userId, { method: 'api-key', apiKeyId: key.apiKeyId });
+      return this.restrictDevPrincipal(await this.access.loadPrincipal(key.userId, { method: 'api-key', apiKeyId: key.apiKeyId }));
     }
     const accessToken = readCookie(req, ACCESS_COOKIE);
     if (!accessToken) return null;
     const session = await this.sessions.authenticate(accessToken);
     if (!session) return null;
-    return this.access.loadPrincipal(session.userId, {
+    return this.restrictDevPrincipal(await this.access.loadPrincipal(session.userId, {
       method: 'session',
       sessionId: session.sessionId,
       accessExpiresAt: session.accessExpiresAt,
       sessionExpiresAt: session.sessionExpiresAt,
-    });
+    }));
+  }
+
+  /** SQLite is deliberately restricted to the seeded synthetic administrator. */
+  private restrictDevPrincipal(principal: Principal | null): Principal | null {
+    if (this.env.DB_DRIVER !== 'sqlite') return principal;
+    return principal?.isSystemAdmin && principal.user.username === SQLITE_DEV_USERNAME ? principal : null;
   }
 
   /** Whether the request carried any credentials at all (for the audit reason). */

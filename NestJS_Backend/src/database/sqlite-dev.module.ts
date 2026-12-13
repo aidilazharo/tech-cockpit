@@ -1,0 +1,16 @@
+import { EntityManager as CoreEntityManager } from '@mikro-orm/core';
+import { EntityManager as PostgreSqlEntityManager } from '@mikro-orm/postgresql';
+import { Global, Module } from '@nestjs/common';
+import { SqliteDevLoginController } from '../modules/auth/sqlite-dev-login.controller.js';
+
+/** Only imported by the opt-in SQLite runtime. Existing services inject the PG
+ * token; alias it to the actual ORM manager. Dialect-specific operations may
+ * still fail until ported; never fall back to PostgreSQL.
+ */
+@Global()
+@Module({
+  controllers: [SqliteDevLoginController],
+  providers: [{ provide: PostgreSqlEntityManager, useExisting: CoreEntityManager }],
+  exports: [PostgreSqlEntityManager],
+})
+export class SqliteDevModule {}

@@ -8,4 +8,8 @@ if (existsSync('.env')) {
 }
 const env = parseEnv(process.env);
 const app = await createApp(env);
-await app.listen(env.PORT);
+if (env.DB_DRIVER === 'sqlite') {
+  await app.listen(env.PORT, '127.0.0.1');
+} else {
+  await app.listen(env.PORT);
+}

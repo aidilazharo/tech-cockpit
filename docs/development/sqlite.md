@@ -66,3 +66,41 @@ file handling and backup/restore. The PostgreSQL runtime and all its migrations
 remain unchanged. The existing fixture SQLite job passed at cfa5f3f; the new
 application probe requires a separate hosted run. No full-runtime completion
 or deployment approval is claimed.
+
+## Experimental single-administrator development HTTP runtime
+
+The preceding fixture and schema-probe sections describe earlier increments.
+The HTTP runtime now has an explicit **synthetic-data-only, single-administrator**
+mode. It is not production, UAT, multi-user RBAC certification, or full dialect
+parity. PostgreSQL is still the supported multi-user runtime.
+
+Use a new private SQLite file, not the fixture database. Example environment:
+
+    NODE_ENV=development
+    DB_DRIVER=sqlite
+    SQLITE_DEV_ONLY=true
+    DB_PATH=/var/lib/techcockpit/techcockpit.db
+    SQLITE_DEV_PASSWORD=<generate a unique random 48-byte hex password>
+    SESSION_JWT_SECRET=<different random secret>
+    STORAGE_DRIVER=local
+    STORAGE_LOCAL_PATH=/var/lib/techcockpit/storage
+    PORT=3000
+    FRONTEND_ORIGINS=https://tech.aidilazhar.com
+    APP_BASE_URL=https://tech.aidilazhar.com
+    API_BASE_URL=https://tech.aidilazhar.com
+
+Omit SAML_IDP_METADATA_URL and PostgreSQL credentials in this mode. The backend
+binds to 127.0.0.1; use the existing HTTPS reverse proxy, preserve its IP
+allowlist, and never expose port 3000. Start a single process as the dedicated
+service user. First start creates the 49-table schema, constraints, a synthetic
+administrator and diagram defaults. The sign-in button redirects to a dev-only
+password form, which issues normal session cookies. The only principal admitted
+is sqlite-dev-admin with its system-admin assignment. No real data or accounts.
+
+This version intentionally refuses unknown existing database schema versions;
+no automatic schema upgrades/reset. Back up the database before later updates.
+Do not run the PostgreSQL migration or bootstrap-admin commands here. Remaining
+work: seed parity, PostgreSQL-specific queries and locks, money precision,
+multi-user authorization parity, GATE/TCT feature persistence, security audit
+remediation. Individual unported routes may fail. The hosted HTTP smoke test
+must pass before treating this runtime as verified.

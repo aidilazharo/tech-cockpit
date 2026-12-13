@@ -7,6 +7,8 @@ import { ZodSerializerInterceptor } from './common/zod/index.js';
 import type { Env } from './config/env.js';
 import { EnvModule } from './config/env.module.js';
 import { buildOrmConfig } from './database/orm-config.js';
+import { buildDevRuntimeSqliteConfig } from './database/sqlite-runtime.js';
+import { SqliteDevModule } from './database/sqlite-dev.module.js';
 import {
   DepartmentsController,
   FieldClassesController,
@@ -76,7 +78,10 @@ export class AppModule {
       module: AppModule,
       imports: [
         EnvModule.register(env),
-        MikroOrmModule.forRoot(buildOrmConfig(env, { login: 'app' })),
+        env.DB_DRIVER === 'sqlite'
+          ? MikroOrmModule.forRoot(buildDevRuntimeSqliteConfig(env))
+          : MikroOrmModule.forRoot(buildOrmConfig(env, { login: 'app' })),
+        ...(env.DB_DRIVER === 'sqlite' ? [SqliteDevModule] : []),
         ThrottlerModule.forRoot({ throttlers: [{ ttl: 60_000, limit: env.RATE_LIMIT_PER_MINUTE }] }),
         ScheduleModule.forRoot(),
         PlatformModule,

@@ -5,6 +5,7 @@ import { DocumentBuilder, type OpenAPIObject, SwaggerModule } from '@nestjs/swag
 import type { NextFunction, Response } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
+import { prepareDevRuntimeSqlite } from './database/sqlite-runtime.js';
 import type { AppRequest } from './common/http/app-request.js';
 import { ProblemDetailsFilter } from './common/http/problem-details.filter.js';
 import { hoistSchemaDefinitions } from './common/zod/index.js';
@@ -90,6 +91,7 @@ export function loggerLevels(env: Pick<Env, 'NODE_ENV'>): ('log' | 'error' | 'wa
 
 /** Builds the fully configured application (used by main.ts). */
 export async function createApp(env: Env): Promise<NestExpressApplication> {
+  if (env.DB_DRIVER === 'sqlite') await prepareDevRuntimeSqlite(env);
   const app = await NestFactory.create<NestExpressApplication>(AppModule.register(env), {
     logger: loggerLevels(env),
     bodyParser: false,

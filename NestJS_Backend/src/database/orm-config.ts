@@ -36,6 +36,9 @@ export function buildOrmConfig(
   options: OrmConfigOptions,
   credential?: TokenCredential,
 ) {
+  if (env.DB_DRIVER === 'sqlite') {
+    throw new Error('PostgreSQL migration/runtime configuration cannot be used with SQLite development mode');
+  }
   const schema =
     options.schema === undefined
       ? env.DB_SCHEMA

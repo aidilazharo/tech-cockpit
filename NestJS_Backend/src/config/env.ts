@@ -1,3 +1,4 @@
+import { isAbsolute } from 'node:path';
 import { z } from 'zod';
 import { APPLICATION_SERVICE_CLASSES } from '../modules/trm/domain/mapping.js';
 
@@ -41,6 +42,10 @@ const envSchema = z.object({
   /** Public origin of the web app (where users land after signing in). */
   APP_BASE_URL: origin.default('http://localhost:5173'),
 
+  DB_DRIVER: z.enum(['postgresql', 'sqlite']).optional(),
+  DB_PATH: z.string().optional(),
+  SQLITE_DEV_ONLY: z.literal('true').optional(),
+  SQLITE_DEV_PASSWORD: z.string().min(32).max(256).optional(),
   DB_HOST: z.string().min(1),
   DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
   DB_NAME: z.string().min(1),
@@ -153,10 +158,23 @@ export class EnvValidationError extends Error {
 
 /** Validates and types the environment. Error messages name keys, never values. */
 export function parseEnv(source: Record<string, string | undefined>): Env {
-  // The HTTP application still relies on PostgreSQL RLS, locks and migrations.
-  // The isolated SQLite developer tool does not use parseEnv or any production credentials.
-  if (source.DB_DRIVER !== undefined && source.DB_DRIVER !== 'postgresql') {
-    throw new EnvValidationError(['DB_DRIVER: HTTP runtime requires postgresql; use npm run db:sqlite for the isolated SQLite development database']);
+  // This is an explicitly opted-in, single-administrator synthetic-data sandbox.
+  // Do not permit it as a UAT/production or multi-user substitute for PostgreSQL.
+  if (source.DB_DRIVER === 'sqlite') {
+    if (!['development', 'test'].includes(source.NODE_ENV ?? '') || source.SQLITE_DEV_ONLY !== 'true' ||
+        !source.DB_PATH || !isAbsolute(source.DB_PATH) ||
+        !source.SQLITE_DEV_PASSWORD || source.SQLITE_DEV_PASSWORD.length < 32 ||
+        source.STORAGE_DRIVER === 'azure-blob' || source.SAML_IDP_METADATA_URL ||
+        !source.APP_BASE_URL?.startsWith('https://') || source.API_BASE_URL !== source.APP_BASE_URL) {
+      throw new EnvValidationError(['DB_DRIVER: SQLite requires explicit development/test mode, SQLITE_DEV_ONLY=true, an absolute DB_PATH, a strong SQLITE_DEV_PASSWORD, local storage, no SAML and a shared HTTPS app/API origin']);
+    }
+    // Preserve the existing Env type; these placeholders never reach a PostgreSQL driver.
+    source = { ...source, DB_HOST: 'sqlite-disabled.invalid', DB_NAME: 'sqlite_disabled',
+      DB_SCHEMA: 'main', DB_SSL: 'false', DB_APP_AUTH: 'password',
+      DB_MIGRATION_AUTH: 'password', DB_APP_USER: 'disabled', DB_MIGRATION_USER: 'disabled',
+      DB_APP_PASSWORD: 'disabled', DB_MIGRATION_PASSWORD: 'disabled', DB_APP_ROLE: undefined };
+  } else if (source.DB_DRIVER !== undefined && source.DB_DRIVER !== 'postgresql') {
+    throw new EnvValidationError(['DB_DRIVER: expected postgresql or sqlite']);
   }
   const result = refinedEnvSchema.safeParse(source);
   if (!result.success) {

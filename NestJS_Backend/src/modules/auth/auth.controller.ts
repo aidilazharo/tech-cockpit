@@ -87,6 +87,9 @@ export class AuthController {
   @Redirect()
   @ApiResponse({ status: 303, description: 'To Okta, or to the sign-in page when single sign-on is unavailable' })
   async login(@ZodQuery(LoginQuerySchema) query: z.infer<typeof LoginQuerySchema>, @Res({ passthrough: true }) res: Response) {
+    if (this.env.DB_DRIVER === 'sqlite') {
+      return see(`${this.env.API_BASE_URL}/api/v1/auth/dev/login`);
+    }
     if (!this.saml.isConfigured) {
       return this.signInPage('sso_unavailable');
     }

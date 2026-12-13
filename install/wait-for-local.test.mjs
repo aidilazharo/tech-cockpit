@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { localReady, waitForLocal } from './wait-for-local.mjs';
+import { backendReady, localReady, waitForLocal } from './wait-for-local.mjs';
 
 test('only accepts healthy SQLite API and a successful HTML page', async () => {
   const check = (health, page) => localReady(async url => url.endsWith('/health') ? health : page);
@@ -19,4 +19,14 @@ test('waits for readiness and exits on timeout', async () => {
   assert.equal(await waitForLocal({ ready: async () => ++calls >= 2, timeoutMs: 1000, intervalMs: 1, report: () => {} }), true);
   assert.equal(calls, 2);
   assert.equal(await waitForLocal({ ready: async () => false, timeoutMs: 0, intervalMs: 1, report: () => {} }), false);
+});
+
+test('backend readiness checks the direct loopback health endpoint and requires a healthy database', async () => {
+  assert.equal(await backendReady(async url => {
+    assert.equal(url, 'http://127.0.0.1:3000/api/v1/health');
+    return Response.json({ status: 'ok', database: 'up' });
+  }), true);
+  assert.equal(await backendReady(async () => Response.json({ status: 'ok', database: 'down' })), false);
+  assert.equal(await backendReady(async () => new Response('', { status: 503 })), false);
+  assert.equal(await backendReady(async () => { throw Error('connection refused'); }), false);
 });

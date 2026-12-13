@@ -16,9 +16,16 @@ echo Usage: install.bat [backend^|frontend^|prepare]
 exit /b 1
 
 :all
-echo Starting Tech Cockpit local development in two Command Prompt windows.
-echo The browser will open automatically when both servers are healthy.
+echo [1/3] Starting backend and checking SQLite health...
 start "Tech Cockpit Backend" "%ComSpec%" /d /k call "%~f0" backend
+node "%~dp0wait-for-local.mjs" backend
+if errorlevel 1 (
+    echo Backend startup failed. Frontend was not started.
+    echo Inspect the backend window for errors.
+    pause
+    exit /b 1
+)
+echo [2/3] Backend ready. Starting frontend...
 start "Tech Cockpit Frontend" "%ComSpec%" /d /k call "%~f0" frontend
 node "%~dp0wait-for-local.mjs"
 if errorlevel 1 (
@@ -26,6 +33,7 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
+echo [3/3] Both servers ready. Opening default browser...
 start "" "http://localhost:5173/"
 exit /b 0
 

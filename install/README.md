@@ -9,7 +9,9 @@ From the release checkout use the corresponding launcher:
 | Linux (Bash) | `bash install/install.sh` |
 
 Windows also supports double-clicking install.bat. It starts two Command
-Prompt windows. Linux starts both processes in the current terminal.
+Prompt windows sequentially: it waits for the backend and SQLite health
+check before starting the frontend, avoiding requests to a backend that has
+not started yet. Linux starts both processes in the current terminal.
 The launcher checks the frontend and backend/SQLite health through the Vite
 proxy before automatically opening http://localhost:5173 in the default browser.
 Linux without a graphical desktop prints the URL instead. A failed startup check

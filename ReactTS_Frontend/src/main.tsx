@@ -7,7 +7,7 @@ import './index.css'
 if (import.meta.env.MODE === 'offline') {
   void import('./offline/bootstrap').then(module => module.startOffline()).catch(error => {
     const root = document.getElementById('root')!
-    root.textContent = 'Offline SQLite could not start: ' + (error instanceof Error ? error.message : 'Unknown error')
+    root.textContent = 'TechCockpit could not start: ' + (error instanceof Error ? error.message : 'Unknown error')
   })
 } else createRoot(document.getElementById('root')!).render(
   <StrictMode>

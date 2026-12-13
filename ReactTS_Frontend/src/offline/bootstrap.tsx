@@ -22,23 +22,23 @@ function Shell({ download }: { download: () => Promise<void> }) {
   const trace = useTraceStore(state => state.enabled)
   const toggle = useTraceStore(state => state.toggle)
   const [status, setStatus] = useState('')
-  return <div className="min-h-dvh bg-surface-default text-text-default">
-    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-divider-default p-4">
+  return <div className="flex min-h-dvh flex-col bg-surface-default text-text-default">
+    <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-divider-default bg-surface-default px-4 py-3">
       <Link to="/"><Brand /></Link>
       <div className="flex flex-wrap items-center gap-3">
         <button className="rounded-button border border-divider-default px-3 py-2" aria-label="BR / JIRA" aria-pressed={trace} onClick={toggle}>BR / JIRA {trace ? 'ON' : 'OFF'}</button>
         <button className="rounded-button border border-divider-default px-3 py-2" onClick={() => void download().then(() => setStatus('SQLite export prepared.')).catch(() => setStatus('SQLite export failed.'))}>Export SQLite</button>
       </div>
     </header>
-    <div role="note" className="border-b border-divider-default p-3 text-sm font-semibold">OFFLINE EDITION · SYNTHETIC DATA ONLY · Not connected to AIA systems. Do not enter real business or personal data. {status}</div>
-    <div className="flex flex-col md:flex-row">
-      <nav aria-label="Offline navigation" className="shrink-0 border-b border-divider-default md:w-60 md:border-r"><SideNav /></nav>
+    <div role="note" className="border-b border-divider-default p-3 text-sm font-semibold">Development environment · Synthetic data only. Do not enter real business or personal data. {status}</div>
+    <div className="flex flex-1 flex-col md:flex-row">
+      <nav aria-label="Main navigation" className="shrink-0 border-b border-divider-default md:w-60 md:border-b-0 md:border-r"><SideNav /></nav>
       <main className="mx-auto flex w-full min-w-0 max-w-480 flex-col gap-6 p-4 md:p-8"><Outlet context={syntheticMe} /></main>
     </div>
   </div>
 }
 function Welcome() {
-  const [cacheStatus, setCacheStatus] = useState(() => 'serviceWorker' in navigator ? 'Preparing offline cache…' : 'Offline cache unavailable in this browser.')
+  const [cacheStatus, setCacheStatus] = useState(() => 'serviceWorker' in navigator ? 'Preparing application…' : 'Browser caching is unavailable.')
   useEffect(() => {
     let active = true
     if (!('serviceWorker' in navigator)) return
@@ -48,15 +48,31 @@ function Welcome() {
         navigator.serviceWorker.addEventListener('controllerchange', changed)
         changed()
       })
-      if (active) setCacheStatus('Offline cache ready. You can disconnect the network.') }).catch(() => { if (active) setCacheStatus('Offline cache unavailable. Keep this page open or reconnect.') })
+      if (active) setCacheStatus('Application ready.') }).catch(() => { if (active) setCacheStatus('Browser caching is unavailable. Reconnect if needed.') })
     return () => { active = false }
   }, [])
-  return <><h1 className="heading-1">Tech Cockpit — Offline edition</h1>
-    <p>PMO Tools and Tech Control Tower use the existing development screens and a browser-local SQLite database. After the offline cache is ready, this site works without the network.</p>
-    <p id="offline-cache-status" role="status">{cacheStatus}</p>
-    <p>Projects and commentary are stored on this browser only. Export a SQLite copy for backup. Clearing site data removes local records. No live authentication, approvals, TRM, SAD, vendor management, notifications or external integration is available in this edition.</p>
-    <Link className="text-text-link underline" to="/dev/gate/projects">Open My Projects</Link>
-    <Link className="text-text-link underline" to="/dev/tct/tech-to-enterprise">Open Tech-to-Enterprise View</Link></>
+  return <>
+    <div className="flex flex-col gap-2">
+      <h1 className="heading-1">Welcome to TechCockpit</h1>
+      <p className="text-text-subdued">Your workspace for technology governance, project management and enterprise reporting.</p>
+      <p id="application-status" role="status" className="text-sm text-text-subdued">{cacheStatus}</p>
+    </div>
+    <div className="grid gap-4 md:grid-cols-2">
+      <section className="flex flex-col gap-3 rounded-card border border-divider-default p-5">
+        <h2 className="heading-3">PMO Tools</h2>
+        <p className="text-text-subdued">Initiate projects, manage project teams and check project eligibility.</p>
+        <Link className="font-semibold text-text-link underline" to="/dev/gate/projects">Open My Projects</Link>
+        <Link className="text-text-link underline" to="/dev/gate/project-eligibility">Project eligibility</Link>
+      </section>
+      <section className="flex flex-col gap-3 rounded-card border border-divider-default p-5">
+        <h2 className="heading-3">Tech Control Tower</h2>
+        <p className="text-text-subdued">Review technology performance, reporting commentary and AI readiness.</p>
+        <Link className="font-semibold text-text-link underline" to="/dev/tct/tech-to-enterprise">Open Tech-to-Enterprise View</Link>
+        <Link className="text-text-link underline" to="/dev/tct/ai-readiness">AI update readiness</Link>
+      </section>
+    </div>
+    <p className="text-sm text-text-subdued">Records are stored on this browser only. Use Export SQLite to back up your data. Live enterprise integrations are not connected.</p>
+  </>
 }
 export async function startOffline() {
   const database = await openOfflineDatabase()
@@ -70,7 +86,7 @@ export async function startOffline() {
     { path: 'dev/tct/ai-readiness', element: <Br55ReadinessPage /> },
     { path: 'dev/br/gate', element: <BrTrackerPage key="gate" tracker={BR_TRACKERS.gate} /> },
     { path: 'dev/br/tct', element: <BrTrackerPage key="tct" tracker={BR_TRACKERS.tct} /> },
-    { path: '*', element: <><h1 className="heading-1">Not available offline</h1><Link to="/">Return home</Link></> },
+    { path: '*', element: <><h1 className="heading-1">Page not available</h1><Link to="/">Return home</Link></> },
   ] }])
   createRoot(document.getElementById('root')!).render(<QueryClientProvider client={createQueryClient(true)}><ThemeController /><RouterProvider router={router} /></QueryClientProvider>)
 }

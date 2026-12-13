@@ -13,8 +13,8 @@ interface Sqlite { run(sql: string, values?: Value[]): void; prepare(sql: string
 interface Engine { Database: new (bytes?: Uint8Array) => Sqlite }
 type Loader = (config: { locateFile: (name: string) => string }) => Promise<Engine>
 const ADMIN = '00000000-0000-4000-8000-000000000001'
-const STAFF = [{ id: ADMIN, name: 'Offline Administrator' }, { id: '00000000-0000-4000-8000-000000000002', name: 'Synthetic Workstream Lead' }, { id: '00000000-0000-4000-8000-000000000003', name: 'Synthetic Product Manager' }]
-export const syntheticMe: Me = { user: { id: ADMIN, username: 'sqlite-dev-admin', email: 'offline@example.invalid', firstName: 'Offline', lastName: 'Administrator', isExternal: false }, roles: ['offline-synthetic'], permissions: [], isSystemAdmin: true, authMethod: 'session', session: null }
+const STAFF = [{ id: ADMIN, name: 'Development Administrator' }, { id: '00000000-0000-4000-8000-000000000002', name: 'Synthetic Workstream Lead' }, { id: '00000000-0000-4000-8000-000000000003', name: 'Synthetic Product Manager' }]
+export const syntheticMe: Me = { user: { id: ADMIN, username: 'sqlite-dev-admin', email: 'development@example.invalid', firstName: 'Development', lastName: 'Administrator', isExternal: false }, roles: ['offline-synthetic'], permissions: [], isSystemAdmin: true, authMethod: 'session', session: null }
 const GATE = '/api/v1/dev/gate/projects'
 const TCT = '/api/v1/dev/tct/commentary'
 const TRACE = '/api/v1/dev/traceability'
@@ -31,7 +31,7 @@ function schema(db: Sqlite) {
 }
 function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   const url = new URL(path, 'https://offline.invalid')
-  if (!path.startsWith('/api/v1/') || url.origin !== 'https://offline.invalid') return error(501, 'Not available offline')
+  if (!path.startsWith('/api/v1/') || url.origin !== 'https://offline.invalid') return error(501, 'Feature not available')
   const p = url.pathname, method = init.method ?? 'GET'
   const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
   if (p === '/api/v1/me' && method === 'GET') return response(syntheticMe)
@@ -48,7 +48,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   }
   if (p.startsWith(GATE + '/')) {
     const [id,action,extra] = p.slice(GATE.length+1).split('/')
-    if (extra !== undefined) return error(501,'Not available offline')
+    if (extra !== undefined) return error(501,'Feature not available')
     const project = rows(db,'SELECT * FROM projects WHERE id=?',[id])[0]
     if (!project) return error(404,'Project not found')
     if (!action && method === 'GET') return response(project)
@@ -61,7 +61,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
       const input = team.parse(body)
       if (!teamAssignmentReady(ADMIN,input.workstreamLeadId,input.productManagerId,STAFF.map(s=>s.id),true,ADMIN,false)) return error(400,'Invalid synthetic team')
       db.run("UPDATE projects SET workflowStage='architectureDiscovery', workstreamLeadId=?, productManagerId=? WHERE id=?",[input.workstreamLeadId,input.productManagerId,id])
-    } else return error(501,'Not available offline')
+    } else return error(501,'Feature not available')
     return response(rows(db,'SELECT * FROM projects WHERE id=?',[id])[0])
   }
   if (p === TCT + '/options' && method === 'GET') return response(reportingOptions())
@@ -92,7 +92,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     const entry = BR_CATALOGUE.find(e=>e.brId===p.slice(TRACE.length+1))
     return entry ? response(entry) : error(404,'BR not found')
   }
-  return error(501,'This endpoint is not implemented in the offline edition')
+  return error(501,'This feature is not implemented')
 }
 export async function openOfflineDatabase() {
   const base = new URL('./', location.href)
@@ -110,7 +110,7 @@ export async function openOfflineDatabase() {
     req.onupgradeneeded = () => req.result.createObjectStore('database')
     req.onsuccess = () => resolve(req.result)
     req.onerror = () => reject(req.error)
-    req.onblocked = () => reject(new Error('Close other offline tabs and reload'))
+    req.onblocked = () => reject(new Error('Close other TechCockpit tabs and reload'))
   })
   function transact<T>(write: boolean, work: (db: Sqlite)=>T): Promise<T> {
     return new Promise((resolve,reject)=>{
@@ -135,12 +135,12 @@ export async function openOfflineDatabase() {
   return {
     request: async (path: string, init: RequestInit) => {
       try { return await transact((init.method ?? 'GET')!=='GET', db=>dispatch(db,path,init)) }
-      catch (err) { return error(err instanceof z.ZodError || err instanceof SyntaxError ? 400 : 500, 'Offline SQLite request failed') }
+      catch (err) { return error(err instanceof z.ZodError || err instanceof SyntaxError ? 400 : 500, 'SQLite request failed') }
     },
     download: async () => {
       const bytes = await transact(false,db=>db.export())
       const url = URL.createObjectURL(new Blob([new Uint8Array(bytes).buffer],{type:'application/vnd.sqlite3'}))
-      const a = document.createElement('a'); a.href=url; a.download='techcockpit-offline.sqlite'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
+      const a = document.createElement('a'); a.href=url; a.download='techcockpit.sqlite'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000)
     },
   }
 }

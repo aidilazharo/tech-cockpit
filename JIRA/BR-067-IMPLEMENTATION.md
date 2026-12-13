@@ -22,6 +22,12 @@
 
 - Six-tab workspace, missing item counts, Summary Overview and section resolution actions. Cost tabs explicitly incomplete; submission locked until financial and package controls implemented. No package/version completion claimed.
 
+## Generalized all-phase integration
+
+- Section counts, outstanding items/resolve navigation, validated saved draft submission with version lock, source-ready architecture and MVP1a guard. No live EA email; reference display and version history available.
+- Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
+- Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
+
 ## Completion status
 
 | Metric | Count |

@@ -18,6 +18,12 @@
 - 5 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## Generalized all-phase integration
+
+- Active internal synthetic session enforcement, participant scopes, configured distinct governance actors, assigned action permissions, returned field restrictions and separate read-only project history. Explicit development simulator, not production RBAC. Full portfolio/enterprise administrative scopes, delegation and production access matrix remain outstanding.
+- Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
+- Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
+
 ## Completion status
 
 | Metric | Count |

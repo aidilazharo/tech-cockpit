@@ -38,6 +38,12 @@ The Jira source proposes representing Pending Review, Pending Approval, Pending 
 
 - COC-2649 / COC-2652: selectable completed stage references and disabled future-stage navigation in the existing synthetic PMO page. Approval and Finance remain locked. Regression cases prepared, not executed. No completion checkbox changed.
 
+## Generalized all-phase integration
+
+- Connected initiation, parallel preparation, locked package, sequential decisions, separate TBP/date gates, Finance and Execution status. Completed-stage actions disabled; pending labels separate from Project Status. Closure/Completed triggers remain unspecified.
+- Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
+- Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
+
 ## Completion status
 
 | Metric | Count |

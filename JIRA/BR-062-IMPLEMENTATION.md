@@ -22,6 +22,12 @@
 
 - Initial editable Project Details fields, inherited title/portfolio and duration calculation are connected to persisted drafts. Staff and Cost Centre values are draft references only; authorized searchable master-data selection and validation remain pending.
 
+## Generalized all-phase integration
+
+- Six tabs, inherited project identity and team, active synthetic staff/centre search, closed-centre rejection at submission, date/duration calculations. Synthetic centre master covers six companies; actual source-master reconciliation remains open.
+- Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
+- Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
+
 ## Completion status
 
 | Metric | Count |

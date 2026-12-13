@@ -34,6 +34,12 @@
 - COC-2674: route by explicit active synthetic staff ID, display configured lead on submission, allow the assigned lead to confirm and assign team. No real staff directory or delivery provider activated. Unconfigured routes fail closed. COC-2676 remains unresolved.
 - Browser edition retains single-session limitations; production access policy remains BR-072 work.
 
+## Generalized all-phase integration
+
+- Configured active synthetic routes and Technology exception, project-specific lead handoff, team assignment and segregation. Browser simulates assigned roles using one account. Real staff provisioning, approved portfolio mappings and email delivery remain dependencies.
+- Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
+- Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
+
 ## Completion status
 
 | Metric | Count |

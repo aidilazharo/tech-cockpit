@@ -39,6 +39,12 @@
 
 - Initiation draft SQLite save/restore endpoint with revision checks, user scope and audit; local autosave retained. Submission clears saved SQLite draft. Debounced SQLite autosave is enabled after matching or explicitly resolving the local and server draft; revision conflicts stop synchronization. Regression cases prepared, not executed.
 
+## Generalized all-phase integration
+
+- Local and SQLite initiation draft autosave; explicit portfolio options and server validation; browser-only invented Y2027 examples for all nine portfolios. Stable strategy identity, project ID and audit recorded. Real §5.5 row reconciliation/configuration not approved.
+- Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
+- Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
+
 ## Completion status
 
 | Metric | Count |

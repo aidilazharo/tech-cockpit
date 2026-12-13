@@ -22,6 +22,12 @@
 
 - Editable activity/PIC/date/remarks rows with draft date validation and autosave. PIC remains optional in draft; disputed post-approval Execution gate not resolved.
 
+## Generalized all-phase integration
+
+- Editable activities, date checks, optional searchable active PIC and pending-PIC count. Synthetic convention: missing PIC does not block Finance completion; unresolved Execution policy and dedicated postapproval assignment queue remain open.
+- Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
+- Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
+
 ## Completion status
 
 | Metric | Count |

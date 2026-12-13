@@ -28,6 +28,12 @@
 
 - COC-2657 / COC-2658 / COC-2660: per-device synthetic navigation preferences, up to three recent permitted projects, favorites, collapse, search, and a queue for currently implemented lead/team assignments. Counts limited to existing 100-project list. Full role matrix and future workflow task types remain pending. No QA/UAT claimed.
 
+## Generalized all-phase integration
+
+- Search, recent projects, favorites, collapse, assigned-work queue and synthetic staff navigation. Governance actions appear in the available work queue; future change/closure work, complete enterprise sidebar and resource library remain outside this integrated slice.
+- Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
+- Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
+
 ## Completion status
 
 | Metric | Count |

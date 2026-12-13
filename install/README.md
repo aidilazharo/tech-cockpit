@@ -172,3 +172,17 @@ certificate verification, use arbitrary public mirrors or commit npm tokens.
 No global npm configuration is modified by the installer. The registry
 must supply the locked packages; lockfile URLs and package lifecycle scripts
 can affect whether all downloads work through a corporate mirror.
+
+## Windows automatic offline-first repair
+
+Running install\\install.bat without arguments checks existing dependencies first.
+If repair is needed, the installer tries npm ci --offline. Only an ENOTCACHED
+failure (without permission/lock or authorization errors) triggers a retry with
+the configured registry and --prefer-offline. Explicit offline mode never
+retries online. Other npm configuration, including a configured offline setting,
+is respected. The installer detects install/npm-cache/_cacache if supplied and
+no NPM_CONFIG_CACHE environment override is set. This folder is not bundled by
+Git; prepare it on an authorized connected machine using the procedure above.
+A missing or incomplete cache cannot supply unavailable packages. Offline mode
+still performs npm ci when repairs are required and cannot resolve a locked
+folder automatically. No permissions, TLS settings or database files are changed.

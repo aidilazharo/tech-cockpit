@@ -99,13 +99,8 @@ if not errorlevel 1 (
     echo Existing dependencies verified. Skipping npm ci.
     exit /b 0
 )
-echo Missing or incomplete dependencies. Installing from npm cache first...
-call npm.cmd ci --include=dev --bin-links=true --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000
-if errorlevel 1 (
-    echo Dependency installation failed. If registry access is restricted, use your approved corporate npm registry or a complete offline npm cache.
-    echo See install\README.md for offline setup. Do not disable TLS certificate verification.
-    exit /b 1
-)
+echo Missing or incomplete dependencies. Checking offline installation first...
+node "%~dp0install-dependencies.mjs" || exit /b 1
 node "%~dp0check-dependencies.mjs" "%~1"
 exit /b %errorlevel%
 

@@ -1,0 +1,4 @@
+/** BR-082 / COC-2905, COC-2907, COC-2908, COC-2909. Return a new personal card ordering with a keyboard-friendly move operation and the specified reset baseline; do not mutate enterprise data.
+ * Pure policy; trusted server facts only. Not a live integration or authorization layer.
+ */
+export function moveDomainCard(order: readonly string[], domain: string, direction: number, reset: boolean){const baseline=['Technology Finance','Portfolio Management Office','System Availability','Innovation'];const current=[...new Set(order.filter(d=>baseline.includes(d)))];if(reset)return baseline.filter(d=>current.includes(d));const i=current.indexOf(domain);const target=i+direction;if(i<0||(direction!==-1&&direction!==1)||target<0||target>=current.length)return current;[current[i],current[target]]=[current[target],current[i]];return current;}

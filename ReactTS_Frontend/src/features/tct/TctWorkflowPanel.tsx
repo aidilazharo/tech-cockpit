@@ -3,6 +3,7 @@ import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {Button,Dropdown,PageMessage,TextField,Textarea} from '../../components/qi'
 import {api} from '../../lib/api'
 import {CATEGORIES,validateCategory,WorkflowError,type Command,type Snapshot,type Issue} from '../../../../NestJS_Backend/src/modules/tct/reporting-workflow'
+import { TctThresholdPanel } from './TctThresholdPanel'
 import type {Context} from './tct-reporting.schemas'
 const PATH='/api/v1/dev/tct/workflow'
 const quote=(value:unknown)=>'"'+String(value).replaceAll('"','""').replace(/^[=+\-@\t\r]/,"'$&")+'"'
@@ -36,6 +37,7 @@ export function TctWorkflowPanel({context,userId,disabled}:{context:Context;user
  <div className="flex flex-wrap gap-2"><Button disabled={blocked} onClick={()=>run('upload')}>Validate and save CSV</Button><Button variant="secondary" disabled={blocked} onClick={()=>run('manual')}>Save manual value</Button></div>
  {notice&&<p role="status">{notice}</p>}{issues.length>0&&<><Button variant="secondary" onClick={()=>downloadErrors(issues)}>Download validation errors</Button><ul>{issues.slice(0,10).map((i,k)=><li key={k}>Row {i.row} · {i.field}: {i.reason}</li>)}</ul></>}
  {save.isError&&<PageMessage variant="error" title="Reporting update rejected">{save.error.message}</PageMessage>}{data.isError&&<PageMessage variant="error" title="Reporting data unavailable"/>}
+ {data.data&&<TctThresholdPanel snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}
  <h4 className="font-semibold">{category} — synthetic values (bar length = absolute magnitude)</h4>{records.map((row,i)=><div key={i} className="flex flex-col gap-1 text-sm"><div className="flex justify-between"><span>{row.label}</span><strong>{row.value}</strong></div><div className="h-2 bg-surface-default rounded"><div className="h-2 rounded bg-current" style={{width:(Math.abs(row.value)/max*100)+'%'}}/></div><span className="text-text-subdued">{row.source} · {row.recordedAt} · {row.actor}</span></div>)}
  </section>
 }

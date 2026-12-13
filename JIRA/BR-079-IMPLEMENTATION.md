@@ -18,6 +18,10 @@
 - 6 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## WIP integration increment
+
+- COC-2864/2865/2866/2870/2872: provisional configurable synthetic threshold boundaries, effective-month selection, immutable versions, non-colour RAG labels and reference evidence. Configuration is scoped to the selected reporting context, not a production threshold master. Verification deferred.
+
 ## Completion status
 
 | Metric | Count |

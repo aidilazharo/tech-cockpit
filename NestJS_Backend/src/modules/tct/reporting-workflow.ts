@@ -1,16 +1,18 @@
 /** Development-only provisional reporting template. Never assert enterprise approval. */
+export const DRIVERS=['Innovation and Adoption','Critical-System Availability','Enterprise Integration','Technology Expense','Legacy Modernisation'] as const;
+export type Threshold={driver:string;version:number;effective:string;min:number;max:number;amber:number;green:number;direction:'higher'|'lower';reference:string;actor:string};
 export const CATEGORIES=['Investment','VONB','OPEX Savings','Claims Savings'] as const;
 export type Context={year:string;month:string;function:string};
 export type Row={category:string;label:string;value:number;source:string;actor:string;recordedAt:string};
-export type Snapshot=Context&{revision:number;rows:Row[];actor:string;updatedAt:string};
-export type Command={action:string;revision:number;category?:string;csv?:string;label?:string;value?:number;reason?:string;confirmed?:boolean;source?:string};
+export type Snapshot=Context&{revision:number;rows:Row[];thresholds?:Threshold[];actor:string;updatedAt:string};
+export type Command={action:string;revision:number;category?:string;csv?:string;label?:string;value?:number;reason?:string;confirmed?:boolean;source?:string;driver?:string;effective?:string;min?:number;max?:number;amber?:number;green?:number;direction?:'higher'|'lower';reference?:string};
 export type Issue={row:number;field:string;value:string;reason:string};
 export class WorkflowError extends Error {constructor(message:string,readonly details:Issue[]=[]){super(message)}}
 function fail(message:string):never{throw new WorkflowError(message)}
 const text=(v:unknown,n=200):v is string=>typeof v==='string'&&v.trim().length>0&&v.length<=n&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v);
 const number=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e12;
 const category=(v:unknown):v is string=>typeof v==='string'&&(CATEGORIES as readonly string[]).includes(v);
-export function blank(context:Context):Snapshot{return {...context,revision:0,rows:[],actor:'',updatedAt:''}}
+export function blank(context:Context):Snapshot{return {...context,revision:0,rows:[],thresholds:[],actor:'',updatedAt:''}}
 export function csvRows(source:string):string[][]{
  if(typeof source!=='string'||source.length>500000)fail('CSV missing or too large');
  const out:string[][]=[];let row:string[]=[],cell='',quoted=false,closed=false;
@@ -35,6 +37,20 @@ export function transition(current:Snapshot,cmd:Command,actor:string,now:string)
  const confirm=()=>{if(cmd.confirmed!==true||!text(cmd.reason,1000))fail('Explicit confirmation and reason required')};
  if(cmd.action==='upload'){const kind=cmd.category;if(!category(kind)||typeof cmd.csv!=='string')fail('Category and CSV required');const rows=validateCategory(cmd.csv,kind,actor,now,cmd.source==='xlsx'?'Synthetic browser-converted XLSX template v1':'Synthetic CSV template v1');if(current.rows.some(r=>r.category===kind))confirm();next.rows=[...current.rows.filter(r=>r.category!==kind),...rows];}
  else if(cmd.action==='manual'){const kind=cmd.category,label=typeof cmd.label==='string'?cmd.label.trim():undefined,value=cmd.value;if(!category(kind)||!text(label,100)||!number(value))fail('Category, label and bounded value required');if(current.rows.some(r=>r.category===kind&&r.label===label))confirm();next.rows=[...current.rows.filter(r=>r.category!==kind||r.label!==label),{category:kind,label,value,source:'Synthetic manual entry',actor,recordedAt:now}];if(next.rows.filter(r=>r.category===kind).length>1000)fail('Maximum 1000 rows per category');}
+ else if(cmd.action==='threshold'){
+  const {driver,effective,min,max,amber,green,direction,reference}=cmd;
+  if(!driver||!(DRIVERS as readonly string[]).includes(driver)||typeof effective!=='string'||!/^\d{4}-(0[1-9]|1[0-2])$/.test(effective)||!number(min)||!number(max)||!number(amber)||!number(green)||min>=max||!text(reference)||!reference.startsWith('SYNTH-')||!((direction==='higher'&&min<amber&&amber<green&&green<=max)||(direction==='lower'&&min<=green&&green<amber&&amber<max)))fail('Invalid synthetic threshold boundaries or reference');
+  confirm();const thresholds=next.thresholds??=[];
+  if(thresholds.some(t=>t.driver===driver&&t.effective===effective))fail('Effective period already defined; prior versions are retained');
+  thresholds.push({driver,version:Math.max(0,...thresholds.filter(t=>t.driver===driver).map(t=>t.version))+1,effective,min,max,amber,green,direction,reference,actor});
+ }
  else fail('Unknown command');
  return next;
+}
+
+export function syntheticRag(value:number,driver:string,period:string,thresholds:readonly Threshold[]):{label:'Red'|'Amber'|'Green';threshold:Threshold}|null {
+ const threshold=thresholds.filter(t=>t.driver===driver&&t.effective<=period).sort((a,b)=>b.effective.localeCompare(a.effective)||b.version-a.version)[0];
+ if(!threshold||!number(value)||value<threshold.min||value>threshold.max)return null;
+ const label=threshold.direction==='higher'?(value>=threshold.green?'Green':value>=threshold.amber?'Amber':'Red'):(value<=threshold.green?'Green':value<=threshold.amber?'Amber':'Red');
+ return {label,threshold};
 }

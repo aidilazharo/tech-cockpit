@@ -12,7 +12,8 @@ if "%~1"=="" goto all
 if /i "%~1"=="backend" goto backend
 if /i "%~1"=="frontend" goto frontend
 if /i "%~1"=="prepare" goto prepare
-echo Usage: install.bat [backend^|frontend^|prepare]
+if /i "%~1"=="browser" goto browser
+echo Usage: install.bat [backend^|frontend^|prepare^|browser]
 exit /b 1
 
 :all
@@ -40,7 +41,18 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-echo [3/3] Real SQLite session verified. Opening a clean browser profile...
+echo [3/3] Backend and frontend ready. Opening a clean browser profile...
+goto openbrowser
+
+:browser
+node "%~dp0wait-for-local.mjs" browser
+if errorlevel 1 (
+    echo Local servers are not ready. Run install.bat first.
+    pause
+    exit /b 1
+)
+
+:openbrowser
 node "%~dp0open-clean-browser.mjs"
 if errorlevel 1 (
     echo Browser launch failed. Inspect the message above.

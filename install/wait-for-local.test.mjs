@@ -66,3 +66,25 @@ test('session readiness rejects mock users and verifies the actual BR catalogue'
   assert.equal(await check('sqlite-dev-admin', []), false);
   assert.equal(await check('sqlite-dev-admin', [{ brId: 'BR-055' }]), true);
 });
+
+test('browser launch readiness does not consume auto-login attempts', async () => {
+  const requests = [];
+  const ready = await windowsReady(async url => {
+    requests.push(url);
+    if (url.endsWith('/health')) return Response.json({ status: 'ok', database: 'up' });
+    if (url.includes('/__techcockpit_reset?')) return new Response('reset', { headers: {
+      'X-TechCockpit-Local-Reset': '1', 'Clear-Site-Data': '"cache", "storage"',
+    } });
+    if (url.endsWith('/')) return new Response('<html></html>', { headers: { 'content-type': 'text/html' } });
+    throw Error('Unexpected authentication request during readiness');
+  });
+  assert.equal(ready, true);
+  assert.equal(requests.length, 3);
+  assert.equal(requests.some(url => url.includes('/auth/')), false);
+});
+
+test('readiness reports the failing proxy HTTP status', async () => {
+  const messages = [];
+  assert.equal(await windowsReady(async () => new Response('', { status: 502 }), message => messages.push(message)), false);
+  assert.deepEqual(messages, ['Frontend API health returned HTTP 502']);
+});

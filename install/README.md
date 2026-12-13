@@ -13,7 +13,8 @@ Prompt windows sequentially: it waits for the backend and SQLite health
 check before starting the frontend, avoiding requests to a backend that has
 not started yet. Linux starts both processes in the current terminal.
 The launcher checks the frontend and backend/SQLite health through the Vite
-proxy before automatically opening http://localhost:5173 in the default browser.
+proxy before automatically opening http://localhost:5173 in a clean Chrome
+or Edge profile on Windows, or the default browser on Linux.
 Linux without a graphical desktop prints the URL instead. A failed startup check
 reports the problem without opening a premature browser page. Component-only
 backend/frontend commands do not automatically launch a browser.
@@ -57,9 +58,10 @@ Service Workers, clear site data for localhost and rerun the installer.
 Before starting, the installer checks ports 3000 and 5173 (both IPv4 and
 IPv6), identifies previous Tech Cockpit Node listeners by their local HTTP
 responses, and automatically stops verified processes. Unknown listeners
-are not terminated; the installer reports their PID and aborts. After the health and reset checks it issues a temporary local
-session, verifies the actual sqlite-dev-admin identity and BR catalogue,
-and logs the temporary session out. It never prints session cookies.
+are not terminated; the installer reports their PID and aborts. After the
+health, HTML and local reset marker checks it launches the browser directly.
+The browser performs the normal auto-login; the readiness loop does not
+consume login attempts or block on session or BR catalogue errors.
 It then launches Chrome (or Edge if Chrome is not installed) with a fresh
 dedicated user-data directory and extensions disabled. Normal browser data,
 tabs, certificates and cookies remain untouched. Every launch creates a new
@@ -91,3 +93,14 @@ listener requires manual shutdown. Stop any in-progress builds manually;
 only listening servers on ports 3000/5173 are considered. SQLite files and
 node_modules are preserved. Existing port ownership is rechecked before
 termination and both loopback ports must be available before startup.
+
+## Reopen browser without restarting servers
+
+If both local servers are running, use `install\\install.bat browser` from the
+repository root. This checks the live frontend and proxy and opens a fresh
+browser profile without stopping servers, reinstalling packages or rebuilding.
+The installer prints specific HTTP failures or reset-marker errors while
+waiting. Chrome/Edge detection includes Windows App Paths registry entries.
+A browser authentication error remains visible in the application and is
+not silently treated as a successful login. Managed browser policies may
+still prevent an isolated browser window from opening.

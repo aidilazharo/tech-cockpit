@@ -20,19 +20,28 @@ export async function backendReady(fetcher = fetch) {
 }
 
 /** Confirm the API through the frontend proxy, not just an open TCP port. */
-export async function localReady(fetcher = fetch) {
+export async function localReady(fetcher = fetch, report = () => {}) {
   try {
     const health = await fetcher(BASE + '/api/v1/health', {
       signal: AbortSignal.timeout(4000), redirect: 'error',
     });
-    if (!health.ok) return false;
+    if (!health.ok) {
+      report('Frontend API health returned HTTP ' + health.status);
+      return false;
+    }
     const body = await health.json();
-    if (body.status !== 'ok' || body.database !== 'up') return false;
+    if (body.status !== 'ok' || body.database !== 'up') {
+      report('Frontend API reports unhealthy SQLite or an unexpected response');
+      return false;
+    }
     const page = await fetcher(BASE + '/', {
       signal: AbortSignal.timeout(4000), redirect: 'error',
     });
-    return page.ok && (page.headers.get('content-type') ?? '').includes('text/html');
-  } catch {
+    const ready = page.ok && (page.headers.get('content-type') ?? '').includes('text/html');
+    if (!ready) report('Frontend HTML check failed (HTTP ' + page.status + ')');
+    return ready;
+  } catch (error) {
+    report('Frontend/API request failed: ' + (error.cause?.code ?? error.name ?? 'unknown error'));
     return false;
   }
 }
@@ -81,17 +90,21 @@ export async function sqliteSessionReady(fetcher = fetch) {
 }
 
 /** A Windows launch must reach the reset handler, not an old preview server. */
-export async function windowsReady(fetcher = fetch) {
-  if (!await localReady(fetcher)) return false;
+export async function windowsReady(fetcher = fetch, report = () => {}) {
+  if (!await localReady(fetcher, report)) return false;
   try {
     const reset = await fetcher(BASE + '/__techcockpit_reset?check=1', {
       signal: AbortSignal.timeout(4000), redirect: 'error',
     });
-    return reset.ok && reset.headers.get('X-TechCockpit-Local-Reset') === '1' &&
+    const ready = reset.ok && reset.headers.get('X-TechCockpit-Local-Reset') === '1' &&
       (reset.headers.get('Clear-Site-Data') ?? '').includes('"cache"') &&
-      (reset.headers.get('Clear-Site-Data') ?? '').includes('"storage"') &&
-      await sqliteSessionReady(fetcher);
-  } catch {
+      (reset.headers.get('Clear-Site-Data') ?? '').includes('"storage"');
+    if (!ready) report('Local reset marker missing (HTTP ' + reset.status + '); check that the release frontend is running');
+    // Do not create sessions in a readiness loop. The actual browser will
+    // authenticate using the existing auto-login endpoint.
+    return ready;
+  } catch (error) {
+    report('Local reset request failed: ' + (error.cause?.code ?? error.name ?? 'unknown error'));
     return false;
   }
 }
@@ -115,11 +128,23 @@ export async function waitForLocal({ ready = localReady, timeoutMs = 900000, int
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const backendOnly = process.argv[2] === 'backend';
-  if (process.argv[2] === 'ports') {
+  const mode = process.argv[2];
+  const backendOnly = mode === 'backend';
+  if (mode === 'ports') {
     process.exitCode = await portsFree() ? 0 : 1;
-  } else process.exitCode = await waitForLocal({
-    ready: backendOnly ? backendReady : process.argv[2] === 'windows' ? windowsReady : localReady,
-    stage: backendOnly ? 'Backend and SQLite' : 'Frontend and API proxy',
-  }) ? 0 : 1;
+  } else {
+    let lastReason = '';
+    const reportFailure = reason => {
+      if (reason !== lastReason) {
+        console.log(reason);
+        lastReason = reason;
+      }
+    };
+    const windows = mode === 'windows' || mode === 'browser';
+    process.exitCode = await waitForLocal({
+      ready: backendOnly ? backendReady : windows ? () => windowsReady(fetch, reportFailure) : () => localReady(fetch, reportFailure),
+      timeoutMs: mode === 'browser' ? 10000 : 900000,
+      stage: backendOnly ? 'Backend and SQLite' : 'Frontend and API proxy',
+    }) ? 0 : 1;
+  }
 }

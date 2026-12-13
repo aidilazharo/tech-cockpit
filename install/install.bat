@@ -16,9 +16,10 @@ echo Usage: install.bat [backend^|frontend^|prepare]
 exit /b 1
 
 :all
-node "%~dp0wait-for-local.mjs" ports
+echo Checking for previous Tech Cockpit servers...
+node "%~dp0stop-local-servers.mjs"
 if errorlevel 1 (
-    echo Close existing Tech Cockpit or preview server windows before restarting.
+    echo Unable to safely free the local ports. See the process details above.
     pause
     exit /b 1
 )

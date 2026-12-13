@@ -78,6 +78,7 @@ case "${1:-all}" in
     run_frontend
     ;;
   all)
+    node "$ROOT/install/stop-local-servers.mjs"
     local_config
     build_backend
     install_frontend

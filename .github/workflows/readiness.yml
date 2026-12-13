@@ -47,7 +47,7 @@ jobs:
         working-directory: .
         run: |
           bash -n install/install.sh
-          node --test install/wait-for-local.test.mjs
+          node --test install/wait-for-local.test.mjs install/stop-local-servers.test.mjs
           bash install/install.sh prepare
       - run: npm run db:sqlite:probe
       - run: npm run typecheck
@@ -76,7 +76,7 @@ jobs:
         working-directory: .
         shell: cmd
         run: |
-          node --test install/wait-for-local.test.mjs
+          node --test install/wait-for-local.test.mjs install/stop-local-servers.test.mjs
           if errorlevel 1 exit /b 1
           call install\install.bat prepare
       - run: npx --no-install vitest run --project unit src/database/sqlite-local-runtime.spec.ts

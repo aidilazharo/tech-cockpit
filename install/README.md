@@ -54,9 +54,10 @@ Service Workers, clear site data for localhost and rerun the installer.
 
 ## Persistent mock preview protection (Windows)
 
-Before starting, the installer refuses occupied ports 3000 and 5173 (both
-IPv4 and IPv6); close the old server rather than forcibly killing unknown
-processes. After the health and reset checks it issues a temporary local
+Before starting, the installer checks ports 3000 and 5173 (both IPv4 and
+IPv6), identifies previous Tech Cockpit Node listeners by their local HTTP
+responses, and automatically stops verified processes. Unknown listeners
+are not terminated; the installer reports their PID and aborts. After the health and reset checks it issues a temporary local
 session, verifies the actual sqlite-dev-admin identity and BR catalogue,
 and logs the temporary session out. It never prints session cookies.
 It then launches Chrome (or Edge if Chrome is not installed) with a fresh
@@ -78,3 +79,16 @@ If package-lock.json changes, Node.js changes major version, or an installation
 is incomplete, stop the application and explicitly run npm ci --include=dev in
 the affected NestJS_Backend or ReactTS_Frontend directory (npm.cmd in Windows
 Command Prompt). Then rerun the installer. No database files are removed.
+
+## Automatic local restart
+
+The full Windows and Linux installers stop confirmed previous Tech Cockpit
+backend/frontend listeners before starting new ones. On Windows a targeted
+PID taskkill /F is used; Linux sends SIGTERM (requires the ss command from
+iproute2 if a port is occupied). No blanket node.exe kill is performed.
+A legacy preview with the Tech Cockpit HTML title is recognized as well.
+A failed or unidentifiable service, a non-Node process, or an inaccessible
+listener requires manual shutdown. Stop any in-progress builds manually;
+only listening servers on ports 3000/5173 are considered. SQLite files and
+node_modules are preserved. Existing port ownership is rechecked before
+termination and both loopback ports must be available before startup.

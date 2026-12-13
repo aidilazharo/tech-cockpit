@@ -1,4 +1,5 @@
 /** Development-only provisional reporting template. Never assert enterprise approval. */
+import {aiPublicationAllowed} from './domain/br84-ai-publication.js';
 import {canPrepareAiUpdate} from './domain/br55-ai-update-readiness.js';
 import {generateSyntheticSummary,type Summary} from './synthetic-summary.js';
 import {parseSyntheticProjects,type SyntheticProject} from './synthetic-pmo.js';
@@ -8,7 +9,7 @@ export const CATEGORIES=['Investment','VONB','OPEX Savings','Claims Savings'] as
 export type Context={year:string;month:string;function:string};
 export type Row={category:string;label:string;value:number;source:string;actor:string;recordedAt:string};
 export type Snapshot=Context&{revision:number;rows:Row[];thresholds?:Threshold[];projects?:SyntheticProject[];pmoReference?:string;summaryEnabled?:boolean;summaries?:Summary[];actor:string;updatedAt:string};
-export type Command={action:string;revision:number;category?:string;csv?:string;label?:string;value?:number;reason?:string;confirmed?:boolean;source?:string;driver?:string;effective?:string;min?:number;max?:number;amber?:number;green?:number;direction?:'higher'|'lower';reference?:string;projects?:unknown;enabled?:boolean;section?:'3/5'|'4/5'};
+export type Command={action:string;revision:number;category?:string;csv?:string;label?:string;value?:number;reason?:string;confirmed?:boolean;source?:string;driver?:string;effective?:string;min?:number;max?:number;amber?:number;green?:number;direction?:'higher'|'lower';reference?:string;projects?:unknown;enabled?:boolean;section?:'3/5'|'4/5';summaryVersion?:number};
 export type Issue={row:number;field:string;value:string;reason:string};
 export class WorkflowError extends Error {constructor(message:string,readonly details:Issue[]=[]){super(message)}}
 function fail(message:string):never{throw new WorkflowError(message)}
@@ -60,6 +61,19 @@ export function transition(current:Snapshot,cmd:Command,actor:string,now:string)
   if(!section||!canPrepareAiUpdate(current.summaryEnabled===true,projects.length>0&&typeof current.pmoReference==='string'&&current.pmoReference.startsWith('SYNTH-'),true,section))fail('Synthetic summary enablement and mapped project source required');
   const prior=current.summaries?.find(s=>s.section===section);const draft=generateSyntheticSummary(projects,section,(prior?.version??0)+1,now);if(!draft)fail('No supported project facts');
   next.summaries=[...(current.summaries??[]).filter(s=>s.section!==section),draft];
+ }
+ else if(cmd.action==='review-summary'||cmd.action==='publish-summary'){
+  const draft=current.summaries?.find(s=>s.section===cmd.section);
+  const sourceRefs=new Set((current.projects??[]).map(p=>p.sourceRef));
+  if(current.summaryEnabled!==true||!draft||draft.version!==cmd.summaryVersion||!draft.sources.length||!draft.sources.every(ref=>sourceRefs.has(ref))||!text(cmd.reference)||!cmd.reference.startsWith('SYNTH-'))fail('Enabled source-linked summary version and synthetic approval reference required');
+  confirm();
+  if(cmd.action==='review-summary'){
+   if(draft.state!=='Draft')fail('Only a draft can be reviewed');
+   next.summaries=(current.summaries??[]).map(s=>s.section===draft.section?{...s,state:'Reviewed',review:{version:draft.version,reference:cmd.reference!,reason:cmd.reason!.trim(),actor,at:now}}:s);
+  }else{
+   if(draft.state!=='Reviewed'||!draft.review||!aiPublicationAllowed(true,draft.machine,draft.sources,String(draft.version),String(draft.review.version),draft.review.reference,true))fail('Matching reviewed version required');
+   next.summaries=(current.summaries??[]).map(s=>s.section===draft.section?{...s,state:'Published'}:s);
+  }
  }
  else fail('Unknown command');
  return next;

@@ -18,6 +18,10 @@
 - 7 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## WIP integration increment
+
+- COC-2927/2928/2929: synthetic machine draft source metadata, exact-version review, explicit confirmation and simulated publication with source validation. Existing production permissions and live AI readiness remain disabled. Snapshot history preserves prior drafts; no approved commentary overwritten. Formal verification deferred.
+
 ## Completion status
 
 | Metric | Count |

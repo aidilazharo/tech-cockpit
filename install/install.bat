@@ -55,7 +55,7 @@ exit /b %errorlevel%
 :backend
 call :localconfig || exit /b 1
 cd /d "%~dp0..\NestJS_Backend" || exit /b 1
-call npm.cmd ci --include=dev || exit /b 1
+call :dependencies || exit /b 1
 call npm.cmd run build || exit /b 1
 echo Starting backend on 127.0.0.1:3000
 node dist/main.js
@@ -65,9 +65,18 @@ exit /b %errorlevel%
 set "VITE_SQLITE_LOCAL_DEV=true"
 set "VITE_SQLITE_DEV_AUTO_LOGIN=true"
 cd /d "%~dp0..\ReactTS_Frontend" || exit /b 1
-call npm.cmd ci --include=dev || exit /b 1
+call :dependencies || exit /b 1
 echo Open http://localhost:5173 once the backend is running.
 call npm.cmd run dev -- --host localhost --port 5173 --strictPort --force
+exit /b %errorlevel%
+
+:dependencies
+if exist "node_modules\" (
+    echo Existing node_modules found. Skipping npm ci.
+    exit /b 0
+)
+echo node_modules not found. Installing dependencies...
+call npm.cmd ci --include=dev
 exit /b %errorlevel%
 
 :localconfig

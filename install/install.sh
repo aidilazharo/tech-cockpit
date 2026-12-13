@@ -40,15 +40,24 @@ local_config() {
   echo "Local SQLite data directory: $data"
 }
 
+ensure_dependencies() {
+  if [[ -d node_modules ]]; then
+    echo "Existing node_modules found. Skipping npm ci."
+  else
+    echo "node_modules not found. Installing dependencies..."
+    npm ci --include=dev
+  fi
+}
+
 build_backend() {
   cd "$ROOT/NestJS_Backend"
-  npm ci --include=dev
+  ensure_dependencies
   npm run build
 }
 
 install_frontend() {
   cd "$ROOT/ReactTS_Frontend"
-  npm ci --include=dev
+  ensure_dependencies
 }
 
 run_frontend() {

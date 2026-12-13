@@ -10,7 +10,11 @@ From the release checkout use the corresponding launcher:
 
 Windows also supports double-clicking install.bat. It starts two Command
 Prompt windows. Linux starts both processes in the current terminal.
-Wait for NestJS and Vite to start, then visit http://localhost:5173.
+The launcher checks the frontend and backend/SQLite health through the Vite
+proxy before automatically opening http://localhost:5173 in the default browser.
+Linux without a graphical desktop prints the URL instead. A failed startup check
+reports the problem without opening a premature browser page. Component-only
+backend/frontend commands do not automatically launch a browser.
 
 Each launcher installs locked npm dependencies, builds the backend, and starts
 the frontend with Vite. It creates a separate synthetic SQLite database on first

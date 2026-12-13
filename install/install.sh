@@ -77,14 +77,26 @@ case "${1:-all}" in
     backend_pid=$!
     (run_frontend) &
     frontend_pid=$!
+    (
+      if node "$ROOT/install/wait-for-local.mjs"; then
+        if command -v xdg-open >/dev/null && [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
+          xdg-open http://localhost:5173/ || echo "Open http://localhost:5173 manually."
+        else
+          echo "App ready. Open http://localhost:5173 in your browser."
+        fi
+      else
+        echo "Startup check failed. Inspect the server logs." >&2
+      fi
+    ) &
+    browser_pid=$!
     cleanup() {
-      kill "$backend_pid" "$frontend_pid" 2>/dev/null || true
-      wait "$backend_pid" "$frontend_pid" 2>/dev/null || true
+      kill "$backend_pid" "$frontend_pid" "$browser_pid" 2>/dev/null || true
+      wait "$backend_pid" "$frontend_pid" "$browser_pid" 2>/dev/null || true
     }
     trap cleanup EXIT
     trap 'exit 130' INT
     trap 'exit 143' TERM
-    echo "Open http://localhost:5173 after both servers have started."
+    echo "Checking backend and frontend before opening the browser."
     wait -n "$backend_pid" "$frontend_pid"
     ;;
   *) echo "Usage: bash install/install.sh [backend|frontend|prepare]" >&2; exit 1 ;;

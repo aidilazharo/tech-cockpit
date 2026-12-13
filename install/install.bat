@@ -17,9 +17,16 @@ exit /b 1
 
 :all
 echo Starting Tech Cockpit local development in two Command Prompt windows.
-echo Open http://localhost:5173 after both servers have started.
+echo The browser will open automatically when both servers are healthy.
 start "Tech Cockpit Backend" "%ComSpec%" /d /k call "%~f0" backend
 start "Tech Cockpit Frontend" "%ComSpec%" /d /k call "%~f0" frontend
+node "%~dp0wait-for-local.mjs"
+if errorlevel 1 (
+    echo Startup check failed. Inspect the backend and frontend windows.
+    pause
+    exit /b 1
+)
+start "" "http://localhost:5173/"
 exit /b 0
 
 :prepare

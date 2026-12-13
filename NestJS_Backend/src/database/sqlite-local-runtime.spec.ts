@@ -113,7 +113,18 @@ describe('Local SQLite runtime', () => {
       await save().send({ ...input, text: 'Stale edit' }).expect(409);
       await save().send({ ...input, section: '3/5', card: 'customer', text: 'Independent note' }).expect(200);
       await save().send({ ...input, revision: 1, text: 'Revised note' }).expect(200);
+      for (const card of ['innovation', 'integration', 'legacy']) {
+        await save().send({ ...input, section: '2/5', card, text: card + ' note' }).expect('X-BR-ID', 'BR-052').expect(200);
+      }
+      await save().send({ ...input, section: '2/5', card: 'availability' }).expect(400);
+      await save().send({ ...input, section: '2/5', card: 'innovation', text: 'stale' }).expect(409);
+      await save().send({ ...input, section: '2/5', card: 'innovation', text: 'revised innovation', revision: 1 }).expect(200);
       const saved = await read().query(context).expect(200);
+      expect(saved.body.items).toEqual(expect.arrayContaining([
+        expect.objectContaining({ section: '2/5', card: 'innovation', text: 'revised innovation', revision: 2 }),
+        expect.objectContaining({ section: '2/5', card: 'integration', text: 'integration note', revision: 1 }),
+        expect.objectContaining({ section: '2/5', card: 'legacy', text: 'legacy note', revision: 1 }),
+      ]));
       expect(saved.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ card: 'investment', text: 'Revised note', revision: 2 }), expect.objectContaining({ card: 'customer', text: 'Independent note', revision: 1 })]));
       await read().query({ ...context, function: 'Technology' }).expect(200, { items: [] });
       await read().query({ ...context, month: '13' }).expect(400);

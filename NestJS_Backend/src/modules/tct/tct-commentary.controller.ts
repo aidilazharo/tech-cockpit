@@ -33,7 +33,7 @@ export class TctCommentaryController {
     const parsed = ContextSchema.safeParse(query);
     if (!parsed.success) throw new BadRequestException('Invalid reporting context');
     const items = await this.commentary.list(principal, parsed.data);
-    trace(res, 'BR-050, BR-077', 'COC-2580, COC-2845');
+    trace(res, 'BR-050, BR-052, BR-077', 'COC-2580, COC-2602, COC-2845');
     return { items: items.map(item => ({ section: item.section, card: item.card, text: item.text, revision: item.revision, updatedAt: item.updatedAt })) };
   }
 
@@ -41,7 +41,8 @@ export class TctCommentaryController {
   @Authenticated('Save synthetic TCT commentary without changing fixed dashboard structure')
   async save(@CurrentPrincipal() principal: Principal, @ZodBody(CommentaryInputSchema) input: CommentaryInput, @Res({ passthrough: true }) res: Response) {
     const saved = await this.commentary.save(principal, input);
-    trace(res, 'BR-050', 'COC-2579, COC-2580, COC-2582');
+    if (saved.section === '2/5') trace(res, 'BR-052', 'COC-2602, COC-2604');
+    else trace(res, 'BR-050', 'COC-2579, COC-2580, COC-2582');
     return { section: saved.section, card: saved.card, text: saved.text, revision: saved.revision, updatedAt: saved.updatedAt };
   }
 }

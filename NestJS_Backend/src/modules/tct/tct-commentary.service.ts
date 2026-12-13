@@ -5,6 +5,7 @@ import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
 import { updateCommentary } from './domain/br50-commentary.js';
+import { isEditableCommentaryCard, isPerformanceCommentaryCard } from './tct-reporting-options.js';
 import { TctCommentary } from './tct-commentary.entity.js';
 import { commentaryKey, validContext, reportingOptions, type CommentaryInput, type ReportingContext } from './tct-commentary.schemas.js';
 
@@ -37,13 +38,15 @@ export class TctCommentaryService {
     const { year, month, function: fn, section, card, revision, text } = input;
     const context = { year, month, function: fn };
     if (!validContext(context)) throw new BadRequestException('Unknown reporting context');
+    if (!isEditableCommentaryCard(section, card)) throw new BadRequestException('Unknown editable commentary card');
+    const performance = isPerformanceCommentaryCard(section, card);
     const id = commentaryKey(context, section, card);
     const updatedAt = new Date().toISOString();
     try {
       return await this.em.fork().transactional(async em => {
         const current = await em.findOne(TctCommentary, id);
         if ((current?.revision ?? 0) !== revision) throw new ConflictException('Commentary changed; reload before editing');
-        const next = updateCommentary({ [section]: current?.text ?? '' }, section, text, true)[section];
+        const next = performance ? text : updateCommentary({ [section]: current?.text ?? '' }, section, text, true)[section];
         const data = { ...context, section, card, text: next, revision: revision + 1, updatedAt };
         if (current) {
           const changed = await em.nativeUpdate(TctCommentary, { id, revision }, data);
@@ -55,7 +58,7 @@ export class TctCommentaryService {
           action: 'tct.commentary.saved', actorUserId: principal.user.id, authMethod: principal.auth.method,
           sessionId: principal.auth.sessionId ?? null, resourceType: 'tct-commentary', resourceId: id.slice(0, 100),
           changes: { before: current ? { text: current.text, revision } : null, after: { text: next, revision: data.revision } },
-          metadata: { br: 'BR-050', jira: ['COC-2579', 'COC-2580', 'COC-2582'], context, section, card },
+          metadata: { br: performance ? 'BR-052' : 'BR-050', jira: performance ? ['COC-2602', 'COC-2604'] : ['COC-2579', 'COC-2580', 'COC-2582'], context, section, card },
         });
         await em.flush();
         return data;

@@ -21,6 +21,16 @@ export const LAYOUT = [
   ] },
 ] as const;
 
+/** BR-052: only these three Technology Performance cards accept narrative text. */
+export function isPerformanceCommentaryCard(section: string, card: string): boolean {
+  return section === '2/5' && ['innovation', 'integration', 'legacy'].includes(card);
+}
+
+export function isEditableCommentaryCard(section: string, card: string): boolean {
+  return isPerformanceCommentaryCard(section, card) ||
+    LAYOUT.some(group => group.editable && group.section === section && group.cards.some(item => item.id === card));
+}
+
 export const FUNCTIONS = ['All', 'Agency Distribution', 'Partnership Distribution', 'Corporate Solution', 'Technology',
   'Marketing', 'Operations', 'Health and Claims', 'Finance and Actuarial', 'Risk and Compliance',
   'Distribution', 'Customer', 'Healthcare'] as const;

@@ -9,7 +9,7 @@ const baseline = { year: '2026', month: '12', function: 'All' }
 const cards = (labels: string[]) => labels.map(label => ({ id: label.toLowerCase().replaceAll(' ', '-'), label }))
 const options = { years: ['2026', '2027'], months: ['11', '12'], functions: ['All', 'Technology'], baseline, layout: [
   { section: '1/5', title: 'Enterprise Outcomes', editable: true, cards: cards(['Investment', 'VONB', 'OPEX Savings', 'Claims Savings']) },
-  { section: '2/5', title: 'Technology Performance', editable: false, cards: cards(['Innovation and Adoption', 'Critical-System Availability', 'Enterprise Integration', 'Technology Expense', 'Legacy Modernisation']) },
+  { section: '2/5', title: 'Technology Performance', editable: false, cards: [{ id: 'innovation', label: 'Innovation and Adoption' }, { id: 'availability', label: 'Critical-System Availability' }, { id: 'integration', label: 'Enterprise Integration' }, { id: 'expense', label: 'Technology Expense' }, { id: 'legacy', label: 'Legacy Modernisation' }] },
   { section: '3/5', title: 'Enterprise commentary', editable: true, cards: cards(['Distribution', 'Customer', 'Operations and Employee', 'Healthcare']) },
   { section: '4/5', title: 'Technology capabilities', editable: true, cards: cards(['Data and AI', 'Resilience', 'Technology and Security', 'Governance and Financial']) },
 ] }
@@ -42,6 +42,8 @@ describe('TCT partial reporting workflow', () => {
     const edit = await screen.findByRole('button', { name: 'Edit Investment' })
     for (const group of options.layout) for (const card of group.cards) expect(screen.getByRole('heading', { name: card.label })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit Technology Expense' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Edit Critical-System Availability' })).not.toBeInTheDocument()
+    for (const label of ['Innovation and Adoption', 'Enterprise Integration', 'Legacy Modernisation']) expect(screen.getByRole('button', { name: 'Edit ' + label })).toBeEnabled()
     await userEvent.click(edit)
     const first = await screen.findByRole('dialog', { name: 'Edit Investment' })
     await userEvent.type(within(first).getByRole('textbox', { name: 'Commentary' }), 'Do not save')

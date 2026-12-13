@@ -1,7 +1,9 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join, relative, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
-const root = resolve(process.argv[2] ?? 'docs/offline')
+if (!process.argv[2]) throw new Error('Pass the isolated static build directory (not docs/)')
+const root = resolve(process.argv[2])
+if (root === resolve('docs')) throw new Error('Use the isolated static build directory to avoid caching documentation')
 async function walk(dir) {
   const entries = await readdir(dir,{withFileTypes:true})
   const paths = await Promise.all(entries.map(e=>e.isDirectory()?walk(join(dir,e.name)):[join(dir,e.name)]))

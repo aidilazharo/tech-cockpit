@@ -4,7 +4,7 @@ const browser = await chromium.launch({headless:true})
 try {
   const context = await browser.newContext()
   const page = await context.newPage()
-  const base = 'http://127.0.0.1:4173/offline/'
+  const base = 'http://127.0.0.1:4173/tech-cockpit/'
   const external = []
   page.on('request',req=>{if(req.url().startsWith('http')&&!req.url().startsWith(base))external.push(req.url())})
   await page.goto(base)

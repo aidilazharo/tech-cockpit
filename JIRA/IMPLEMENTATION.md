@@ -9,6 +9,15 @@
 - Initial tracker snapshot: 2026-12-13
 - Delivery readiness: Unverified — review source requirements and dependencies before implementation.
 
+
+## Development update — 2026-12-13
+
+- Initial domain slice: Require a return reason and preserve target approver and prior version identity; no mutation of locked submission.
+- Jira references: COC-2757, COC-2759, COC-2804, COC-2805.
+- [Policy](../NestJS_Backend/src/modules/gate/domain/br69-return-amendment.ts) · [Unit test cases](../NestJS_Backend/src/modules/gate/domain/br69-return-amendment.spec.ts).
+- 4 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
+- No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
+
 ## Completion status
 
 | Metric | Count |

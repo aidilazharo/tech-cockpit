@@ -18,6 +18,12 @@
 - 3 isolated JavaScript policy checks passed in the authoring runtime; the same cases are committed as Vitest tests, but repository-native Vitest, TypeScript compilation, lint, integration, QA/UAT and the 99% coverage gate were not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes; integration and remaining acceptance criteria are pending. No Jira completion checkbox changed. WIP push explicitly requested; full-suite push gate unsatisfied. No PR.
 
+## Development update — synthetic SQLite reporting slice
+
+- BR-050 / COC-2579, COC-2580, COC-2582: editable plain-text commentary for fixed cards in sections 1/5, 3/5 and 4/5; per-context persisted revision, stale-write rejection and atomic audit.
+- Source: uploaded TCT BR Flow pages 1–6; existing AIA Qi components retained. No invented business KPI values. Synthetic administrator only; full production/domain permissions, publication, official configuration, acceptance and QA/UAT remain pending.
+- Backend: `NestJS_Backend/src/modules/tct/tct-commentary*.ts`; frontend: `ReactTS_Frontend/src/features/tct/TctReportingPage.tsx`. Hosted verification pending; no completion checkbox changed.
+
 ## Completion status
 
 | Metric | Count |

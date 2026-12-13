@@ -72,6 +72,7 @@ export const NAV_SECTIONS: NavSection[] = [
     heading: 'nav.tctDevelopment',
     brChanged: true,
     items: [
+      { to: '/dev/tct/tech-to-enterprise', label: 'nav.tctReporting', icon: LandscapeIcon, brChanged: true, devTrackerOnly: true, traceIds: ['BR-050', 'BR-074', 'BR-053', 'BR-077'] },
       { to: '/dev/tct/ai-readiness', label: 'nav.aiReadinessPreview', icon: LandscapeIcon, brChanged: true, devTrackerOnly: true, traceIds: ['BR-055', 'COC-2623', 'COC-2626', 'COC-2627'] },
       { to: BR_TRACKERS.tct.path, label: BR_TRACKERS.tct.label, icon: ListIcon, brChanged: true, devTrackerOnly: true, traceOnly: true },
     ],

@@ -1,0 +1,7 @@
+# TCT Tech-to-Enterprise commentary development
+
+Open Tech-to-Enterprise View under Tech Control Tower development. The supplied TCT flow's sections 1/5, 2/5, 3/5 and 4/5 keep the fixed four, five, four and four headings/areas. Sections 1/5, 3/5 and 4/5 have Qi dialogs for plain-text card commentary. Save persists only the selected reporting year/month/function and card through MikroORM; revision checks reject stale saves, and the audit event is committed in the same transaction. Cancel does not write. Section 2/5 is not editable and does not show fabricated values.
+
+The year range (current MYT year -2 through +1), twelve months and listed functions including All are synthetic development options; current MYT year/month/All is a proposed development reset baseline, not BA-confirmed production configuration. The source describes future PMO and AI integration, neither enabled. The feature is only registered for explicit SQLite synthetic development; existing production PostgreSQL remains unchanged. Schema v2 upgrades additively to v3 without deleting existing project records. No production role permissions, upload, KPI calculation, domains, submission/publish/lock lifecycle or rich text are claimed. All Jira acceptance checkboxes remain unchanged.
+
+Related BRs: BR-050 COC-2579/2580/2582, BR-053 COC-2610, BR-074 COC-2809, BR-077 COC-2845. Tests: schema and HTTP integration cases added; verify hosted CI.

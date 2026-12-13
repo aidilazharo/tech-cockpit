@@ -230,7 +230,8 @@
     "apiInventory": "API inventory",
     "sadRetention": "Backup retention",
     "sadDiagramDefaults": "SAD diagram defaults",
-    "gateProjects": "My Projects"
+    "gateProjects": "My Projects",
+    "tctReporting": "Tech-to-Enterprise View"
   },
   "forbidden": {
     "title": "You do not have access to this page",

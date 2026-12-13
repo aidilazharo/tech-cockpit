@@ -45,6 +45,10 @@
 - Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
 - Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
 
+## Persistent routing and initiative configuration
+
+- Authorized synthetic PMO master changes apply to future project submission; current routing and eligible Strategy Plan identity are checked during submission. Existing projects are not reassigned. Tests deferred.
+
 ## Completion status
 
 | Metric | Count |

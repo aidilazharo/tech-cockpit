@@ -2,7 +2,7 @@ import { z } from 'zod';
 const companies=['MY03','MY06','MY10','MY12','MY13','MY15'] as const;
 export const Centre=z.strictObject({company:z.enum(companies),code:z.string().min(1).max(100),name:z.string().min(1).max(200),active:z.boolean()});
 export type Centre=z.infer<typeof Centre>;
-const Centres=z.array(Centre).max(1000).refine(rows=>new Set(rows.map(r=>r.code)).size===rows.length,{message:'Duplicate centre code'});
+export const Centres=z.array(Centre).max(1000).refine(rows=>new Set(rows.map(r=>r.code)).size===rows.length,{message:'Duplicate centre code'});
 export const Architecture=z.strictObject({ready:z.boolean(),architect:z.string(),applications:z.array(z.string()),source:z.literal('synthetic-TRM-fixture')});
 export type Architecture=z.infer<typeof Architecture>;
 export const ReferenceEnvelope=z.strictObject({staff:z.array(z.object({id:z.uuid(),name:z.string()})),sponsors:z.array(z.object({id:z.uuid(),name:z.string()})),centres:z.array(Centre),architecture:Architecture});

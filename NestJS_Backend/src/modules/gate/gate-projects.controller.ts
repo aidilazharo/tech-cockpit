@@ -7,6 +7,7 @@ import type { Principal } from '../access/principal.js';
 import type { GateProject } from './gate-project.entity.js';
 import { GateProjectIdSchema, GateSubmissionSchema, type GateSubmission, GateTeamSchema, type GateTeam, GateLeadSchema, type GateLead } from './gate-project.schemas.js';
 import { ApprovalWrite, InitiationWrite } from './gate-draft.schemas.js';
+import { MasterWrite } from './gate-master.js';
 import { FxWrite } from './gate-fx.js';
 import { WorkflowAction } from './gate-workflow.js';
 import { GateProjectsService } from './gate-projects.service.js';
@@ -52,6 +53,10 @@ export class GateProjectsController {
   @Get('notification-diagnostics')
   @Authenticated('Read restricted synthetic notification previews and reminder ledger')
   async notificationDiagnostics(@CurrentPrincipal() principal:Principal,@Res({passthrough:true}) res:Response){trace(res,'BR-073','COC-2751, COC-2752, COC-2799');return this.projects.notificationDiagnostics(principal);}
+
+  @Put('administration')
+  @Authenticated('Update authorized synthetic portfolio and centre master')
+  async saveMaster(@CurrentPrincipal() principal:Principal,@ZodBody(MasterWrite) body:MasterWrite,@Res({passthrough:true}) res:Response){trace(res,'BR-072','COC-2786');return this.projects.saveMaster(principal,body);}
 
   @Get('administration')
   @Authenticated('Read authorized synthetic PMO configuration')

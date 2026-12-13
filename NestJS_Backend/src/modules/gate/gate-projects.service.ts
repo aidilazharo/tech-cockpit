@@ -9,6 +9,7 @@ import { GovernanceConfig, actorActions, governanceRead, projectParticipant, tea
 import { WorkflowState, WorkflowError, transition, stageFor, malaysiaDate, returnedChangesAllowed, type WorkflowAction } from './gate-workflow.js';
 import { FX_KEY,FxRates,syntheticRates,invalidFx,type FxWrite } from './gate-fx.js';
 import { NoticeList,nextNotice } from './gate-notifications.js';
+import { MASTER_KEY,MasterData,inactiveRoutes,type MasterWrite } from './gate-master.js';
 import { GateDraft } from './gate-draft.entity.js';
 import { ApprovalData, InitiationData, type ApprovalWrite, type InitiationWrite } from './gate-draft.schemas.js';
 import { GateProject } from './gate-project.entity.js';
@@ -39,9 +40,26 @@ export class GateProjectsService implements OnModuleInit,OnModuleDestroy {
     return { $or: [{ initiatorId: id }, { proposedLeadId: id }, { workstreamLeadId: id }, { productManagerId: id }] };
   }
 
-  private master() {
-    try { return readGateMaster(process.env.GATE_SYNTHETIC_MASTER_JSON); }
-    catch { throw new ConflictException('Synthetic GATE master configuration is invalid'); }
+  private async masterRecord(em:EntityManager){
+    const row=await em.findOne(GateDraft,{id:MASTER_KEY});
+    try{return {revision:row?.revision??0,...(row?MasterData.parse(JSON.parse(row.payload)):MasterData.parse({master:readGateMaster(process.env.GATE_SYNTHETIC_MASTER_JSON),centres:readCentres(process.env.GATE_SYNTHETIC_CENTRES_JSON)}))};}
+    catch{throw new ConflictException('Synthetic GATE master configuration is invalid');}
+  }
+  async saveMaster(principal:Principal,input:MasterWrite){
+    await this.authorize(principal);
+    if(!this.fxAdmin(principal))throw new ForbiddenException('Synthetic PMO administration required');
+    return this.em.fork().transactional(async em=>{
+      const current=await this.masterRecord(em);
+      if(current.revision!==input.revision)throw new ConflictException('Master data changed; reload');
+      const data=MasterData.parse({master:input.master,centres:input.centres});
+      const active=(await this.activeSyntheticStaff(em)).map(u=>u.id);
+      if(inactiveRoutes(data,active).length)throw new BadRequestException('Portfolio routes require active synthetic staff');
+      const revision=current.revision+1,payload=JSON.stringify(data),updatedAt=new Date().toISOString();
+      if(current.revision){const count=await em.nativeUpdate(GateDraft,{id:MASTER_KEY,revision:input.revision},{revision,payload,updatedAt});if(count!==1)throw new ConflictException('Master changed; reload');}
+      else em.create(GateDraft,{id:MASTER_KEY,revision,payload,updatedAt});
+      em.create(AuditLog,{action:'gate.master.updated',actorUserId:principal.user.id,authMethod:principal.auth.method,sessionId:principal.auth.sessionId??null,resourceType:'gate-master',resourceId:MASTER_KEY,changes:{before:{master:current.master,centres:current.centres},after:data},metadata:{synthetic:true}});
+      await em.flush();return {revision,...data};
+    });
   }
 
   private fxAdmin(principal:Principal){return isPmoAdmin(this.governance(),principal.user.id)||(principal.isSystemAdmin&&principal.user.username===SQLITE_DEV_USERNAME&&process.env.GATE_SYNTHETIC_WORKFLOW==='true');}
@@ -65,14 +83,14 @@ export class GateProjectsService implements OnModuleInit,OnModuleDestroy {
   async administration(principal:Principal){
     await this.authorize(principal);
     if(!this.fxAdmin(principal))throw new ForbiddenException('Synthetic PMO administration required');
-    const governance=this.governance(),master=this.master();
+    const governance=this.governance(),config=await this.masterRecord(this.em.fork());
     const staff=(await this.activeSyntheticStaff(this.em.fork())).map(user=>({id:user.id,name:(user.firstName+' '+user.lastName).trim()||user.username}));
-    return {staff,governance,master,centres:this.centres(),mode:'synthetic-configuration' as const};
+    return {staff,governance,...config,mode:'synthetic-configuration' as const};
   }
 
   async options(principal: Principal) {
     await this.authorize(principal);
-    const master = this.master();
+    const {master}=await this.masterRecord(this.em.fork());
     const active = await this.activeSyntheticStaff(this.em.fork());
     return { portfolios: PORTFOLIOS.map(portfolio => {
       const route = master.routes.find(row => row.portfolio === portfolio);
@@ -273,15 +291,11 @@ export class GateProjectsService implements OnModuleInit,OnModuleDestroy {
       [project.proposedLeadId, project.workstreamLeadId, project.productManagerId].includes(principal.user.id);
   }
 
-  private centres() {
-    try{return readCentres(process.env.GATE_SYNTHETIC_CENTRES_JSON);}catch{throw new ConflictException('Synthetic centre configuration invalid');}
-  }
-
   async reference(principal: Principal,id:string) {
     const project=await this.get(principal,id),g=this.governance();
     const staff=(await this.activeSyntheticStaff(this.em.fork())).map(user=>({id:user.id,name:(user.firstName+' '+user.lastName).trim()||user.username}));
     return {staff,sponsors:g&&!this.canSimulate(principal,project)?staff.filter(user=>g.sponsorIds.includes(user.id)):staff,
-      centres:this.centres().filter(row=>row.active),architecture:syntheticArchitecture(['architectureDiscovery','projectApproval','financialChargeCode'].includes(project.workflowStage))};
+      centres:(await this.masterRecord(this.em.fork())).centres.filter(row=>row.active),architecture:syntheticArchitecture(['architectureDiscovery','projectApproval','financialChargeCode'].includes(project.workflowStage))};
   }
 
   private async recordNotice(em:EntityManager,project:GateProject,state:ReturnType<typeof WorkflowState.parse>,now:Date){
@@ -345,7 +359,7 @@ export class GateProjectsService implements OnModuleInit,OnModuleDestroy {
         if(!actorActions(locked,prior,principal.user.id,governance,canSimulate).includes(input.action))throw new ForbiddenException('Synthetic workflow scope changed');
         if(locked.workflowStage!==(prior?stageFor(prior):'architectureDiscovery'))throw new ConflictException('Complete required stages first');
         const draft=await em.findOne(GateDraft,{id:'approval:'+id});
-        const centres=this.centres(),architecture=syntheticArchitecture(locked.workflowStage==='architectureDiscovery');
+        const {centres}=await this.masterRecord(em),architecture=syntheticArchitecture(locked.workflowStage==='architectureDiscovery');
         if(input.action==='submit'){
           if(!draft||!architecture.ready)throw new ConflictException('Synthetic source and saved draft required');
           const snapshot=ApprovalData.parse(JSON.parse(draft.payload)),active=(await this.activeSyntheticStaff(em)).map(user=>user.id);
@@ -382,13 +396,13 @@ export class GateProjectsService implements OnModuleInit,OnModuleDestroy {
     await this.authorize(principal);
     if (!principal.isSystemAdmin || principal.user.username !== SQLITE_DEV_USERNAME) throw new ForbiddenException('Synthetic initiation permission required');
     const input = GateSubmissionSchema.parse(body);
-    const master = this.master();
-    if (input.origin === 'Strategy Plan Y2027' && !eligibleInitiatives(input.portfolio, master.initiatives).some(row => row.id === input.strategyProjectId)) throw new BadRequestException('Strategy project is not approved for this portfolio');
     const now = new Date();
     const year = Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' }).format(now));
     // The unique primary key protects against duplicate IDs even across concurrent writers.
     // A failed transaction allocates no project or audit event; the caller may retry.
     return this.em.fork().transactional(async em => {
+      const {master}=await this.masterRecord(em);
+      if(input.origin==='Strategy Plan Y2027'&&!eligibleInitiatives(input.portfolio,master.initiatives).some(row=>row.id===input.strategyProjectId))throw new BadRequestException('Strategy project not eligible for portfolio');
       const route = master.routes.find(row => row.portfolio === input.portfolio);
       const lead = input.portfolio === 'Technology' ? principal.user.id : (await this.activeSyntheticStaff(em)).find(user => user.id === route?.staffId)?.id;
       if (!lead) throw new BadRequestException('No active configured Portfolio Lead');

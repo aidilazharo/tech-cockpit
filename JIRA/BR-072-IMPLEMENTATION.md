@@ -28,6 +28,10 @@
 
 - Configured PMO users/admins and executive viewers read all projects; explicit portfolio grants read only matching portfolio; architecture read scope follows discovery; Finance read scope includes EXCO-approved projects. Independent decision authority remains unchanged. Approved package snapshots available read-only. PMO administration entry displays authorized configuration and FX administration. Master/role editing and time-limited support delegation still require approved configuration. Tests deferred.
 
+## Persistent synthetic master administration
+
+- Authorized PMO admin may edit validated portfolio routing, Strategy Plan entries and active/closed Cost Centres using a revision-controlled bulk editor. API and browser store changes prospectively, reject inactive routing staff and duplicate identities, and audit updates. Approval actor configuration stays read-only to avoid decision reassignment. Tests deferred.
+
 ## Completion status
 
 | Metric | Count |

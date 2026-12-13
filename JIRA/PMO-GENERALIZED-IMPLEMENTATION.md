@@ -35,6 +35,10 @@ The linked BR implementation checklists retain the source DoD and all original J
 
 ## Subsequent BR branch increments
 
+- Added PMO/executive/portfolio/architecture/Finance read grants, administration navigation and persisted master editing; approval actor configuration remains separately controlled.
+- Added synthetic EA/EXCO notification previews, version/stage/revision links, two-calendar-day reminder reconciliation and restricted diagnostics. Server scheduler requires GATE_SYNTHETIC_REMINDERS=true; browser runs while open. No real mail transport.
+
+
 - Post-approval PIC assignment is now a separate audited record; all missing activity owners must be assigned before Execution (generalized convention, not BA-approved).
 - Yearly USD/RMB rate master administration is implemented in the synthetic costing workspace. FY2027 rates are fixture defaults; other years require explicit entries. Submitted package validation checks the current master and preserves locked rates.
 

@@ -1,6 +1,7 @@
 import { WorkflowAction,WorkflowState,WorkflowError,transition,stageFor,malaysiaDate,actionsForStep,picActions,returnedChangesAllowed } from '../features/gate/gate-workflow'
 import { activeCentre,syntheticCentres,syntheticArchitecture } from '../features/gate/gate-reference'
 import { FX_KEY,FxWrite,FxRates,syntheticRates,invalidFx } from '../features/gate/gate-fx'
+import { MASTER_KEY,MasterData,MasterWrite,inactiveRoutes } from '../features/gate/gate-master'
 import { NoticeList,nextNotice } from '../features/gate/gate-notifications'
 import { ApprovalData,ApprovalWrite, InitiationWrite } from '../features/gate/gate-draft.schemas'
 import type { Me } from '../auth/auth-store'
@@ -71,6 +72,11 @@ function draftRequest(db: Sqlite, key: string, method: string, body: unknown, ap
   if(approval)recordEvent(db,key.slice('approval:'.length),'gate.approval.draft.saved')
   return response({ data: input.data, revision, updatedAt })
 }
+function masterRecord(db:Sqlite){
+ const row=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',[MASTER_KEY])[0];
+ const defaults={master:{routes:demoOptions.filter(x=>x.portfolio!=='Technology').map(x=>({portfolio:x.portfolio,staffId:DEMO_LEAD})),initiatives:demoOptions.flatMap(x=>x.initiatives.map(i=>({...i,portfolioId:x.portfolio,year:2027,approved:true,mappingVerified:true})))},centres:syntheticCentres()};
+ return {revision:Number(row?.revision??0),...MasterData.parse(row?JSON.parse(String(row.payload)):defaults)};
+}
 function fxRecord(db:Sqlite){const row=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',[FX_KEY])[0];return {revision:Number(row?.revision??0),rates:row?FxRates.parse(JSON.parse(String(row.payload))):syntheticRates()};}
 function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   const url = new URL(path, 'https://offline.invalid')
@@ -79,7 +85,18 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
   if (p === '/api/v1/me' && method === 'GET') return response(syntheticMe)
   if(p===GATE+'/notification-diagnostics'&&method==='GET')return response({items:rows(db,"SELECT payload FROM gate_draft WHERE id LIKE 'notice:%'").flatMap(row=>NoticeList.parse(JSON.parse(String(row.payload)))).sort((a,b)=>b.createdAt.localeCompare(a.createdAt))})
-  if(p===GATE+'/administration'&&method==='GET')return response({staff:STAFF,governance:null,master:{routes:demoOptions.filter(x=>x.portfolio!=='Technology').map(x=>({portfolio:x.portfolio,staffId:DEMO_LEAD})),initiatives:demoOptions.flatMap(x=>x.initiatives.map(i=>({...i,portfolioId:x.portfolio,year:2027,approved:true,mappingVerified:true})))},centres:syntheticCentres(),mode:'synthetic-configuration'})
+  if(p===GATE+'/administration'){
+    const current=masterRecord(db);
+    if(method==='GET')return response({staff:STAFF,governance:null,...current,mode:'synthetic-configuration'});
+    if(method!=='PUT')return error(405,'Method not supported');
+    const input=MasterWrite.parse(body),data=MasterData.parse({master:input.master,centres:input.centres});
+    if(input.revision!==current.revision)return error(409,'Master changed; reload');
+    if(inactiveRoutes(data,STAFF.map(u=>u.id)).length)return error(400,'Portfolio routes require active synthetic staff');
+    const revision=current.revision+1,at=new Date().toISOString();
+    db.run('INSERT INTO gate_draft VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updatedAt=excluded.updatedAt',[MASTER_KEY,JSON.stringify(data),revision,at]);
+    db.run('INSERT INTO gate_draft_audit(draftId,actorId,revision,updatedAt) VALUES(?,?,?,?)',[MASTER_KEY,ADMIN,revision,at]);
+    return response({revision,...data});
+  }
   if(p===GATE+'/fx-rates'){
     const current=fxRecord(db);if(method==='GET')return response({...current,canEdit:true});
     if(method!=='PUT')return error(405,'Method not supported');
@@ -90,16 +107,25 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     return response({revision,rates:input.rates,canEdit:true});
   }
   if (p === GATE + '/initiation-draft') return draftRequest(db, 'initiation:' + ADMIN, method, body, false)
-  if (p === GATE + '/options' && method === 'GET') return response({portfolios:demoOptions})
+  if(p===GATE+'/options'&&method==='GET'){
+    const {master}=masterRecord(db);
+    return response({portfolios:PORTFOLIOS.map(portfolio=>{
+      const lead=STAFF.find(u=>u.id===master.routes.find(r=>r.portfolio===portfolio)?.staffId);
+      return {portfolio,available:portfolio==='Technology'||!!lead,leadName:lead?.name??null,leadEmail:lead?'synthetic-staff@example.invalid':null,initiatives:master.initiatives.filter(i=>i.portfolioId===portfolio&&i.year===2027&&i.approved&&i.mappingVerified).map(i=>({id:i.id,title:i.title}))};
+    })});
+  }
   if (p === GATE && method === 'GET') return response({items:rows(db,'SELECT * FROM projects ORDER BY submittedAt DESC,id DESC LIMIT 100').map(p=>projectView(db,p))})
   if (p === GATE && method === 'POST') {
     const input = submission.parse(body)
     const year = new Intl.DateTimeFormat('en', {year:'numeric',timeZone:'Asia/Kuala_Lumpur'}).format(new Date())
-    if(input.origin==='Strategy Plan Y2027'&&!demoOptions.find(x=>x.portfolio===input.portfolio)?.initiatives.some(x=>x.id===input.strategyProjectId))return error(400,'Strategy project not eligible for selected synthetic portfolio')
+    const {master}=masterRecord(db);
+    if(input.origin==='Strategy Plan Y2027'&&!master.initiatives.some(x=>x.id===input.strategyProjectId&&x.portfolioId===input.portfolio&&x.year===2027&&x.approved&&x.mappingVerified))return error(400,'Strategy project not eligible for selected synthetic portfolio');
+    const lead=input.portfolio==='Technology'?ADMIN:STAFF.find(u=>u.id===master.routes.find(r=>r.portfolio===input.portfolio)?.staffId)?.id;
+    if(!lead)return error(400,'No active synthetic route');
     const prefix=input.portfolio==='Technology'?'TECH-':'PRJ-'
     const existing=rows(db,'SELECT id FROM projects WHERE id LIKE ?',[prefix+year+'-%']).map(r=>String(r.id))
     const id=nextGateProjectId(input.portfolio,Number(year),existing),at=new Date().toISOString()
-    db.run('INSERT INTO projects(id,title,overview,portfolio,origin,submittedAt,projectStatus,workflowStage,workstreamLeadId,productManagerId,proposedLeadId,strategyProjectId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[id,input.title,input.overview,input.portfolio,input.origin,at,'Initiation & Planning','portfolioLead',null,null,input.portfolio==='Technology'?ADMIN:DEMO_LEAD,input.strategyProjectId??null])
+    db.run('INSERT INTO projects(id,title,overview,portfolio,origin,submittedAt,projectStatus,workflowStage,workstreamLeadId,productManagerId,proposedLeadId,strategyProjectId) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',[id,input.title,input.overview,input.portfolio,input.origin,at,'Initiation & Planning','portfolioLead',null,null,lead,input.strategyProjectId??null])
     recordEvent(db,id,'gate.project.submitted')
     db.run('DELETE FROM gate_draft WHERE id=?', ['initiation:' + ADMIN])
     return response(projectView(db,rows(db,'SELECT * FROM projects WHERE id=?',[id])[0]),201)
@@ -110,7 +136,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     const project = rows(db,'SELECT * FROM projects WHERE id=?',[id])[0]
     if (!project) return error(404,'Project not found')
     if (!action && method === 'GET') return response(projectView(db,project))
-    if(action==='reference'&&method==='GET')return response({staff:STAFF,sponsors:STAFF,centres:syntheticCentres().filter(x=>x.active),architecture:syntheticArchitecture(['architectureDiscovery','projectApproval','financialChargeCode'].includes(String(project.workflowStage)))})
+    if(action==='reference'&&method==='GET')return response({staff:STAFF,sponsors:STAFF,centres:masterRecord(db).centres.filter(x=>x.active),architecture:syntheticArchitecture(['architectureDiscovery','projectApproval','financialChargeCode'].includes(String(project.workflowStage)))})
     if(action==='history'&&method==='GET')return response({items:rows(db,'SELECT action,actorId,occurredAt FROM gate_event WHERE projectId=? ORDER BY id',[id])})
     if(action==='workflow'){
       const key='workflow:'+id,row=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',[key])[0]
@@ -120,7 +146,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
       if(project.workflowStage!==(prior?stageFor(prior):'architectureDiscovery'))return error(409,'Complete required stages first')
       const draft=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',['approval:'+id])[0]
       const now=new Date(),at=now.toISOString()
-      const input=WorkflowAction.parse(body),centres=syntheticCentres(),architecture=syntheticArchitecture(project.workflowStage==='architectureDiscovery')
+      const input=WorkflowAction.parse(body),centres=masterRecord(db).centres,architecture=syntheticArchitecture(project.workflowStage==='architectureDiscovery')
       if(input.action==='submit'){
         if(!draft||!architecture.ready)return error(409,'Synthetic source and saved draft required')
         const snapshot=ApprovalData.parse(JSON.parse(String(draft.payload)))

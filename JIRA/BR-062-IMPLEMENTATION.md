@@ -28,6 +28,10 @@
 - Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
 - Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
 
+## Persistent synthetic Cost Centre master
+
+- Authorized admin can maintain company/code/name/active records; unique codes and allowed companies validated. Closed records remain in master but are excluded from new selection; approval and Finance revalidate against current master. Tests deferred.
+
 ## Completion status
 
 | Metric | Count |

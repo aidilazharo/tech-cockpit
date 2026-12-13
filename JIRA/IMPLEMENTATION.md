@@ -9,6 +9,15 @@
 - Initial tracker snapshot: 2026-12-13
 - Delivery readiness: Unverified — review source requirements and dependencies before implementation.
 
+
+## Development update — 2026-12-13
+
+- Initial domain slice: Reject unknown reporting-year, month and function IDs; restore only a verified baseline supplied by configuration.
+- Jira references: COC-2842, COC-2844, COC-2845.
+- [Policy](../NestJS_Backend/src/modules/tct/domain/br77-filter-context.ts) · [Unit test cases](../NestJS_Backend/src/modules/tct/domain/br77-filter-context.spec.ts).
+- 3 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
+- No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
+
 ## Completion status
 
 | Metric | Count |

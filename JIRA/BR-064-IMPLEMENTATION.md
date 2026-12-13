@@ -18,6 +18,10 @@
 - 2 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## Generalized synthetic projections
+
+- MYR pre/post rows, five rolling periods, compounding, manual overrides and savings. Overrides affect one year only; savings equals pre less post. Tests deferred.
+
 ## Completion status
 
 | Metric | Count |

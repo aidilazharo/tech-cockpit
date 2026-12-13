@@ -4,13 +4,15 @@ import { Button, Dropdown, PageMessage, Tag, TextField, Textarea } from '../../c
 import { api } from '../../lib/api'
 import { useMe } from '../../auth/use-me'
 import { useTraceStore } from '../traceability/trace-store'
+import { GateCostEditor } from './GateCostEditor'
+import { financialIssues, implementationTotals } from './gate-finance'
 import { ApprovalRecord, type ApprovalData } from './gate-draft.schemas'
 import type { GateProject } from './gate-project.schemas'
 
 const TABS = ['Project Details', 'Implementation Cost', 'Pre and Post Project Cost', 'Benefit', 'Delivery Plan', 'Summary Overview'] as const
 type Tab = typeof TABS[number]
 function blank(project: GateProject): ApprovalData {
-  return { overview: project.overview, programme: '', category: '', sponsor: '', businessOwner: '', businessProductOwner: '', costCentre: '', start: '', end: '', benefitsAnswer: '', benefitsJustification: '', benefits: [], delivery: [] }
+  return { implementationCosts: [], contingencyPercent: 5, contingencyReason: '', recurringAnswer: '', recurringCosts: [], overview: project.overview, programme: '', category: '', sponsor: '', businessOwner: '', businessProductOwner: '', costCentre: '', start: '', end: '', benefitsAnswer: '', benefitsJustification: '', benefits: [], delivery: [] }
 }
 function issues(d: ApprovalData): Record<Tab, string[]> {
   const details = [['Project Overview', d.overview], ['Programme', d.programme], ['Project Category', d.category], ['EXCO Sponsor', d.sponsor], ['Business Owner', d.businessOwner], ['Business Product Owner', d.businessProductOwner], ['Responsible Cost Centre', d.costCentre], ['Project Start Date', d.start], ['Project End Date', d.end]].filter(([,value]) => !value.trim()).map(([label]) => label)
@@ -25,7 +27,9 @@ function issues(d: ApprovalData): Record<Tab, string[]> {
   const delivery = d.delivery.flatMap((row,i) => [
     !row.activity.trim() && 'Activity', !row.start && 'Start date', !row.end && 'End date', row.start && row.end && row.end < row.start && 'End date before start date',
   ].filter(Boolean).map(issue => 'Row ' + (i+1) + ': ' + issue))
-  return { 'Project Details': details, 'Implementation Cost': ['Cost workings not yet integrated'], 'Pre and Post Project Cost': ['Cost declaration and projections not yet integrated'], 'Benefit': benefits, 'Delivery Plan': delivery, 'Summary Overview': [] }
+  const financial=financialIssues(d)
+  if(implementationTotals(d).total>=250000)financial.implementation.push('MVP1a threshold exceeded')
+  return { 'Project Details': details, 'Implementation Cost': financial.implementation, 'Pre and Post Project Cost': financial.recurring, 'Benefit': benefits, 'Delivery Plan': delivery, 'Summary Overview': [] }
 }
 export function GateDraftWorkspace({ project }: { project: GateProject }) {
   const me = useMe()
@@ -70,7 +74,7 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
   const duration = data.start && data.end && data.end >= data.start ? Math.round((Date.parse(data.end)-Date.parse(data.start))/86400000)+1 : null
   return <section className="flex flex-col gap-4">
     <h3 className="heading-3">Draft Preparation</h3>
-    {trace && <div className="flex flex-wrap gap-2">{['BR-061','BR-062','BR-065','BR-066','BR-067'].map(id => <Tag key={id}>{id}</Tag>)}</div>}
+    {trace && <div className="flex flex-wrap gap-2">{['BR-061','BR-062','BR-063','BR-064','BR-065','BR-066','BR-067'].map(id => <Tag key={id}>{id}</Tag>)}</div>}
     <p role="status">{save.isPending ? 'Saving…' : error ? 'Save failed — draft retained on this screen' : dirty ? 'Unsaved changes' : savedAt ? 'Draft saved · revision ' + revision : 'New draft'}</p>
     {error && <><PageMessage variant="error" title="Draft save failed or revision changed. Copy unsaved changes before reloading." /><Button disabled={!canEdit || save.isPending} onClick={() => save.mutate(data)}>Retry save</Button></>}
     {!canEdit && <PageMessage variant="informative" title="Reference only — assigned team members can edit." />}
@@ -87,7 +91,7 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
       <TextField label="Confirmed Affected Applications" readOnly value="Awaiting verified TRM source" /><TextField label="Solution Readiness" readOnly value="Awaiting verified TRM source" />
       <PageMessage variant="informative" title="Staff and Cost Centre references require authorized master-data validation before approval." />
     </div>}
-    {(tab === 'Implementation Cost' || tab === 'Pre and Post Project Cost') && <PageMessage variant="warning" title="Financial workings are not integrated yet; approval submission remains locked." />}
+    {(tab === 'Implementation Cost' || tab === 'Pre and Post Project Cost') && <GateCostEditor data={data} update={update} disabled={disabled} recurring={tab === 'Pre and Post Project Cost'} />}
     {tab === 'Benefit' && <div className="flex flex-col gap-3">
       <Dropdown label="Does this project have benefits?" required value={data.benefitsAnswer} options={['Yes','No'].map(value=>({value,label:value}))} disabled={disabled} onValueChange={value=>{if(value==='No' && data.benefits.length && !window.confirm('Remove current draft benefit summaries?'))return; update({benefitsAnswer:value==='Yes'?'Yes':'No', ...(value==='No'?{benefits:[]}:{})})}} />
       {data.benefitsAnswer === 'No' && <Textarea label="Justification for No Benefit" required value={data.benefitsJustification} disabled={disabled} onChange={e=>update({benefitsJustification:e.target.value})} />}

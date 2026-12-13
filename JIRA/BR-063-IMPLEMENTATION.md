@@ -18,6 +18,10 @@
 - 5 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## Generalized synthetic costing
+
+- Four methods, explicit billable days, entered yearly FX, 8% SST except inter-company fees, contingency and continuing-license checks. Line rounding and pre-tax contingency are development conventions. Admin FX master, uploads, annual allocation review and tests outstanding.
+
 ## Completion status
 
 | Metric | Count |

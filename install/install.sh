@@ -41,23 +41,25 @@ local_config() {
 }
 
 ensure_dependencies() {
-  if [[ -d node_modules ]]; then
-    echo "Existing node_modules found. Skipping npm ci."
+  local cli="$1"
+  if node "$ROOT/install/check-dependencies.mjs" "$cli"; then
+    echo "Existing dependencies verified. Skipping npm ci."
   else
-    echo "node_modules not found. Installing dependencies..."
-    npm ci --include=dev
+    echo "Missing or incomplete dependencies. Running npm ci..."
+    npm ci --include=dev --bin-links=true
+    node "$ROOT/install/check-dependencies.mjs" "$cli"
   fi
 }
 
 build_backend() {
   cd "$ROOT/NestJS_Backend"
-  ensure_dependencies
+  ensure_dependencies nest
   npm run build
 }
 
 install_frontend() {
   cd "$ROOT/ReactTS_Frontend"
-  ensure_dependencies
+  ensure_dependencies vite
 }
 
 run_frontend() {

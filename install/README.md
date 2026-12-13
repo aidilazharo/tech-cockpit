@@ -18,8 +18,8 @@ Linux without a graphical desktop prints the URL instead. A failed startup check
 reports the problem without opening a premature browser page. Component-only
 backend/frontend commands do not automatically launch a browser.
 
-Each launcher checks each component's node_modules directory, installs locked
-npm dependencies only if that directory is missing, builds the backend, and starts
+Each launcher checks each component's direct locked dependencies and local CLI,
+installs locked npm dependencies only when that check fails, builds the backend, and starts
 the frontend with Vite. It creates a separate synthetic SQLite database on first
 backend startup; no PostgreSQL, WSL, Docker, PowerShell, Nginx, user password or
 client certificate is required. An internal session signing secret is created
@@ -71,14 +71,13 @@ browser configuration. The normal profile may continue showing its old preview.
 
 ## Reuse installed dependencies
 
-Windows and Linux check the backend and frontend independently. Existing
-node_modules directories are reused without running npm ci. A missing directory
-is installed normally. Builds, health checks and browser launch are unchanged.
-This is an existence check, not a dependency-integrity or lockfile-version check.
-If package-lock.json changes, Node.js changes major version, or an installation
-is incomplete, stop the application and explicitly run npm ci --include=dev in
-the affected NestJS_Backend or ReactTS_Frontend directory (npm.cmd in Windows
-Command Prompt). Then rerun the installer. No database files are removed.
+Windows and Linux check the backend and frontend independently. The installer
+reuses node_modules when direct dependencies match the lockfile and the local
+Nest or Vite CLI entry and platform-specific launcher exist. If a check fails,
+npm ci --include=dev --bin-links=true repairs that component and the check runs
+again. This does not fully audit transitive dependencies or native binary
+integrity; after a Node major-version change or a subsequent build error, a
+manual npm ci may still be needed. No database files are removed.
 
 ## Automatic local restart
 

@@ -41,14 +41,16 @@ export async function workbookToCsv(file:File):Promise<string>{
   const cells=['',''];const seen=new Set<number>();
   for(const cell of elements(row,'c')){
    const ref=cell.getAttribute('r')??'',type=cell.getAttribute('t')??'n';const match=/^([AB])\d+$/.exec(ref);
-   if(!match)fail('Only columns A and B are supported');const i=match[1]==='A'?0:1;
+   if(!match||ref.slice(1)!==row.getAttribute('r'))fail('Only columns A and B in the matching row are supported');const i=match[1]==='A'?0:1;
    if(seen.has(i))fail('Duplicate worksheet cell');seen.add(i);
    const value=elements(cell,'v')[0]?.textContent??'';
    if(type==='s'){const index=Number(value);if(!Number.isSafeInteger(index)||shared[index]===undefined)fail('Invalid shared string');cells[i]=shared[index]}
    else if(type==='inlineStr')cells[i]=elements(cell,'t').map(t=>t.textContent??'').join('');
    else if(type==='n'||type==='str')cells[i]=value;else fail('Unsupported Excel cell type')
   }
-  if(cells.some(Boolean))out.push(cells.map(quote).join(','))
+  if(row.getAttribute('r')!==String(out.length+1))fail('Template rows must be contiguous from row 1')
+  if(!cells.some(Boolean))fail('Blank template row')
+  out.push(cells.map(quote).join(','))
  }
  return out.join('\n')
 }

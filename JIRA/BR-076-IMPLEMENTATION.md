@@ -22,6 +22,10 @@
 
 - COC-2834/2839/2840: provisional label,value CSV template, row/field/value/reason validation, atomic category updates, manual-input provenance and chart output. No production template approval asserted. SQLite snapshot history retained; formal verification deferred.
 
+## Original-file lineage increment
+
+- COC-2834/2835/2839: accepted file rows are bound to the immutable receipt, actor, context, original filename and template row. Installed backend independently decodes the stored CSV or limited XLSX; browser SQLite decodes the stored original before the atomic write. Pasted/edited CSV is identified separately. Structured validation errors include row, field, value and reason. Legacy XLS remains receipt-only; generalized static XLSX/CSV is the supported reporting template. Formal verification deferred.
+
 ## Completion status
 
 | Metric | Count |

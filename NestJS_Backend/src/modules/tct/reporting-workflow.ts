@@ -7,11 +7,13 @@ export const DRIVERS=['Innovation and Adoption','Critical-System Availability','
 export type Threshold={driver:string;version:number;effective:string;min:number;max:number;amber:number;green:number;direction:'higher'|'lower';reference:string;actor:string};
 export const CATEGORIES=['Investment','VONB','OPEX Savings','Claims Savings'] as const;
 export type Context={year:string;month:string;function:string};
-export type Row={category:string;label:string;value:number;source:string;actor:string;recordedAt:string};
+export type VerifiedFile={id:string;filename:string;csv:string};
+export type Row={category:string;label:string;value:number;source:string;actor:string;recordedAt:string;receiptId?:string;filename?:string;templateRow?:number};
 export type Snapshot=Context&{revision:number;rows:Row[];thresholds?:Threshold[];projects?:SyntheticProject[];pmoReference?:string;summaryEnabled?:boolean;summaries?:Summary[];summarySequence?:Partial<Record<'3/5'|'4/5',number>>;actor:string;updatedAt:string};
-export type Command={action:string;revision:number;category?:string;csv?:string;label?:string;value?:number;reason?:string;confirmed?:boolean;source?:string;driver?:string;effective?:string;min?:number;max?:number;amber?:number;green?:number;direction?:'higher'|'lower';reference?:string;projects?:unknown;enabled?:boolean;section?:'3/5'|'4/5';summaryVersion?:number};
+export type Command={action:string;revision:number;category?:string;csv?:string;label?:string;value?:number;reason?:string;confirmed?:boolean;source?:string;receiptId?:string;driver?:string;effective?:string;min?:number;max?:number;amber?:number;green?:number;direction?:'higher'|'lower';reference?:string;projects?:unknown;enabled?:boolean;section?:'3/5'|'4/5';summaryVersion?:number};
 export type Issue={row:number;field:string;value:string;reason:string};
-export class WorkflowError extends Error {constructor(message:string,readonly details:Issue[]=[]){super(message)}}
+export class WorkflowError extends Error {readonly details:Issue[];constructor(message:string,details:Issue[]=[]){super(message);this.details=details}}
+export function workflowIssues(error:WorkflowError){return (error.details.length?error.details:[{row:1,field:'file',value:'',reason:error.message}]).map(i=>({...i,path:'row '+i.row+' / '+i.field,message:i.reason}));}
 function fail(message:string):never{throw new WorkflowError(message)}
 const text=(v:unknown,n=200):v is string=>typeof v==='string'&&v.trim().length>0&&v.length<=n&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v);
 const number=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e12;
@@ -35,11 +37,11 @@ export function validateCategory(csv:string,kind:string,actor:string,now:string,
  data.push({category:kind,label,value:v,source,actor,recordedAt:now});});
  if(!data.length)fail('No data rows');if(errors.length)throw new WorkflowError('Upload rejected atomically',errors);return data;
 }
-export function transition(current:Snapshot,cmd:Command,actor:string,now:string):Snapshot{
+export function transition(current:Snapshot,cmd:Command,actor:string,now:string,file?:VerifiedFile):Snapshot{
  if(!cmd||typeof cmd!=='object'||!Number.isSafeInteger(cmd.revision)||cmd.revision!==current.revision||!text(actor)||!Number.isFinite(Date.parse(now))||current.revision>=Number.MAX_SAFE_INTEGER)fail('Stale or invalid command');
  const next:Snapshot=structuredClone(current);next.revision++;next.actor=actor;next.updatedAt=now;
  const confirm=()=>{if(cmd.confirmed!==true||!text(cmd.reason,1000))fail('Explicit confirmation and reason required')};
- if(cmd.action==='upload'){const kind=cmd.category;if(!category(kind)||typeof cmd.csv!=='string')fail('Category and CSV required');const rows=validateCategory(cmd.csv,kind,actor,now,cmd.source==='xlsx'?'Synthetic browser-converted XLSX template v1':'Synthetic CSV template v1');if(current.rows.some(r=>r.category===kind))confirm();next.rows=[...current.rows.filter(r=>r.category!==kind),...rows];}
+ if(cmd.action==='upload'){const kind=cmd.category;if(!category(kind))fail('Category required');if(cmd.receiptId!==undefined&&(!file||file.id!==cmd.receiptId))fail('Stored original-file receipt required');const source=file?.csv??cmd.csv;if(typeof source!=='string')fail('CSV data required');const rows=validateCategory(source,kind,actor,now,file?'Synthetic original-file template v1':'Synthetic pasted CSV template v1').map((row,i)=>file?{...row,receiptId:file.id,filename:file.filename,templateRow:i+2}:row);if(current.rows.some(r=>r.category===kind))confirm();next.rows=[...current.rows.filter(r=>r.category!==kind),...rows];}
  else if(cmd.action==='manual'){const kind=cmd.category,label=typeof cmd.label==='string'?cmd.label.trim():undefined,value=cmd.value;if(!category(kind)||!text(label,100)||!number(value))fail('Category, label and bounded value required');if(current.rows.some(r=>r.category===kind&&r.label===label))confirm();next.rows=[...current.rows.filter(r=>r.category!==kind||r.label!==label),{category:kind,label,value,source:'Synthetic manual entry',actor,recordedAt:now}];if(next.rows.filter(r=>r.category===kind).length>1000)fail('Maximum 1000 rows per category');}
  else if(cmd.action==='threshold'){
   const {driver,effective,min,max,amber,green,direction,reference}=cmd;

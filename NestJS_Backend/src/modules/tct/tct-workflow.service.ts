@@ -5,8 +5,11 @@ import {User} from '../identity/user.entity.js';
 import {AuditLog} from '../audit/audit-log.entity.js';
 import {syntheticReportingIdentityAllowed} from './domain/synthetic-reporting-access.js';
 import {validContext} from './tct-reporting-options.js';
+import {RequestValidationException} from '../../common/zod/zod-validation.pipe.js';
+import {TctUpload} from './tct-upload.entity.js';
+import {decodeOriginalTemplate} from './original-template.js';
 import {TctWorkflow} from './tct-workflow.entity.js';
-import {blank,transition,WorkflowError,type Context,type Snapshot,type Command} from './reporting-workflow.js';
+import {blank,transition,WorkflowError,workflowIssues,type Context,type Snapshot,type Command,type VerifiedFile} from './reporting-workflow.js';
 @Injectable()
 export class TctWorkflowService{
  constructor(private readonly em:EntityManager){}
@@ -22,11 +25,18 @@ export class TctWorkflowService{
   try{return await this.em.fork().transactional(async em=>{
    const row=await em.findOne(TctWorkflow,context,{orderBy:{revision:'desc'}});
    const before=row?JSON.parse(row.payload) as Snapshot:blank(context);
-   const after=transition(before,cmd,principal.user.id,new Date().toISOString());
+   let file:VerifiedFile|undefined;
+   if(cmd?.action==='upload'&&cmd.receiptId!==undefined){
+    if(typeof cmd.receiptId!=='string'||!/^[-a-f0-9]{36}$/i.test(cmd.receiptId))throw new BadRequestException('Invalid receipt identifier');
+    const original=await em.findOne(TctUpload,{...context,id:cmd.receiptId,actor:principal.user.id});
+    if(!original)throw new NotFoundException('Original file not found in this reporting context');
+    file={id:original.id,filename:original.filename,csv:decodeOriginalTemplate(original.filename,original.content)};
+   }
+   const after=transition(before,cmd,principal.user.id,new Date().toISOString(),file);
    const id=JSON.stringify([context.year,context.month,context.function,after.revision]);
    em.create(TctWorkflow,{id,...context,revision:after.revision,payload:JSON.stringify(after)});
    em.create(AuditLog,{action:'tct.workflow.'+cmd.action,actorUserId:principal.user.id,authMethod:principal.auth.method,sessionId:principal.auth.sessionId??null,resourceType:'tct-workflow',resourceId:id.slice(0,100),changes:{before:{revision:before.revision},after:{revision:after.revision}},metadata:{synthetic:true,context,reason:typeof cmd.reason==='string'?cmd.reason.slice(0,1000):null,reference:typeof cmd.reference==='string'?cmd.reference.slice(0,200):null,section:cmd.section??null,summaryVersion:cmd.summaryVersion??null}});
    await em.flush();return after;
-  })}catch(error){if(error instanceof WorkflowError)throw new BadRequestException(error.message);if(error instanceof Error&&/unique constraint|SQLITE_BUSY|database is locked/i.test(error.message))throw new ConflictException('Concurrent report update');throw error}
+  })}catch(error){if(error instanceof WorkflowError)throw new RequestValidationException(workflowIssues(error));if(error instanceof Error&&/unique constraint|SQLITE_BUSY|database is locked/i.test(error.message))throw new ConflictException('Concurrent report update');throw error}
  }
 }

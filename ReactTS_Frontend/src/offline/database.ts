@@ -8,7 +8,8 @@ import { canPrepareAiUpdate } from '../../../NestJS_Backend/src/modules/tct/doma
 import { z } from 'zod'
 import { bindDomainRag } from '../../../NestJS_Backend/src/modules/tct/domain-rag'
 import { domainCapabilities } from '../../../NestJS_Backend/src/modules/tct/domain-access'
-import { blank, transition, WorkflowError, type Snapshot, type Command } from '../../../NestJS_Backend/src/modules/tct/reporting-workflow'
+import { workbookToCsv } from '../features/tct/xlsx-template'
+import { blank, transition, WorkflowError, workflowIssues, type Snapshot, type Command, type VerifiedFile } from '../../../NestJS_Backend/src/modules/tct/reporting-workflow'
 import { makeReceipt, type UploadInput } from '../../../NestJS_Backend/src/modules/tct/reporting-upload'
 import { nextReport, validInput, type DomainReport } from '../../../NestJS_Backend/src/modules/tct/domain-reporting'
 
@@ -37,7 +38,7 @@ function schema(db: Sqlite) {
   db.run('CREATE TABLE IF NOT EXISTS tct_domain_report(domain TEXT NOT NULL, year TEXT NOT NULL, month TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(domain,year,month,revision))')
   db.run('CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, title TEXT NOT NULL, overview TEXT NOT NULL, portfolio TEXT NOT NULL, origin TEXT NOT NULL, submittedAt TEXT NOT NULL, projectStatus TEXT NOT NULL, workflowStage TEXT NOT NULL, workstreamLeadId TEXT, productManagerId TEXT); CREATE TABLE IF NOT EXISTS commentary(year TEXT NOT NULL, month TEXT NOT NULL, fn TEXT NOT NULL, section TEXT NOT NULL, card TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL, PRIMARY KEY(year,month,fn,section,card))')
 }
-function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
+function dispatch(db: Sqlite, path: string, init: RequestInit, verified?:VerifiedFile): Response {
   const url = new URL(path, 'https://offline.invalid')
   if (!path.startsWith('/api/v1/') || url.origin !== 'https://offline.invalid') return error(501, 'Feature not available')
   const p = url.pathname, method = init.method ?? 'GET'
@@ -119,10 +120,10 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     const current=row?JSON.parse(String(row.payload)) as Snapshot:blank(context)
     if(method==='GET')return response(current)
     try {
-      const next=transition(current,body as Command,ADMIN,new Date().toISOString())
+      const next=transition(current,body as Command,ADMIN,new Date().toISOString(),verified)
       db.run('INSERT INTO tct_workflow VALUES(?,?,?,?,?)',[...key,next.revision,JSON.stringify(next)])
       return response(next)
-    } catch(err){if(err instanceof WorkflowError)return response({title:err.message,errors:err.details.map(issue=>({path:'row '+issue.row+' / '+issue.field,message:issue.reason}))},400);throw err}
+    } catch(err){if(err instanceof WorkflowError)return response({title:err.message,errors:workflowIssues(err)},400);throw err}
   }
   if (p === TCT + '/options' && method === 'GET') return response(reportingOptions())
   if (p === TCT && (method === 'GET' || method === 'PUT')) {
@@ -194,7 +195,21 @@ export async function openOfflineDatabase() {
   await transact(true,()=>undefined)
   return {
     request: async (path: string, init: RequestInit) => {
-      try { return await transact((init.method ?? 'GET')!=='GET', db=>dispatch(db,path,init)) }
+      try {
+        let verified:VerifiedFile|undefined
+        const url=new URL(path,'https://offline.invalid')
+        if(url.origin==='https://offline.invalid'&&url.pathname==='/api/v1/dev/tct/workflow'&&init.method==='PUT'&&typeof init.body==='string'){
+          const cmd=JSON.parse(init.body) as Command
+          if(cmd?.action==='upload'&&cmd.receiptId!==undefined){
+            if(typeof cmd.receiptId!=='string')return error(400,'Invalid receipt identifier')
+            const row=await transact(false,db=>rows(db,'SELECT receipt,content FROM tct_upload WHERE id=? AND year=? AND month=? AND fn=? AND actor=?',[cmd.receiptId!,url.searchParams.get('year'),url.searchParams.get('month'),url.searchParams.get('function'),ADMIN])[0])
+            if(!row)return error(404,'Original file not found in this reporting context')
+            const original=JSON.parse(String(row.receipt)) as {id:string;filename:string}
+            try{const bytes=Uint8Array.from(atob(String(row.content)),c=>c.charCodeAt(0));const csv=original.filename.toLowerCase().endsWith('.xlsx')?await workbookToCsv(new File([bytes.buffer],original.filename)):original.filename.toLowerCase().endsWith('.csv')?new TextDecoder('utf-8',{fatal:true}).decode(bytes):null;if(csv===null)throw new Error('Convert legacy XLS to XLSX first');verified={...original,csv}}catch(err){return response({title:'Original template rejected',errors:workflowIssues(new WorkflowError(err instanceof Error?err.message:'Invalid file'))},400)}
+          }
+        }
+        return await transact((init.method ?? 'GET')!=='GET', db=>dispatch(db,path,init,verified))
+      }
       catch (err) { return error(err instanceof z.ZodError || err instanceof SyntaxError ? 400 : 500, 'SQLite request failed') }
     },
     download: async () => {

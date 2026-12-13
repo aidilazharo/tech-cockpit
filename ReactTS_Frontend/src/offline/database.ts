@@ -6,6 +6,7 @@ import { evaluateMvp1aEligibility } from '../../../NestJS_Backend/src/modules/ga
 import { teamAssignmentReady } from '../../../NestJS_Backend/src/modules/gate/domain/br60-team-assignment'
 import { canPrepareAiUpdate } from '../../../NestJS_Backend/src/modules/tct/domain/br55-ai-update-readiness'
 import { z } from 'zod'
+import { domainCapabilities } from '../../../NestJS_Backend/src/modules/tct/domain-access'
 import { blank, transition, WorkflowError, type Snapshot, type Command } from '../../../NestJS_Backend/src/modules/tct/reporting-workflow'
 import { makeReceipt, type UploadInput } from '../../../NestJS_Backend/src/modules/tct/reporting-upload'
 import { nextReport, validInput, type DomainReport } from '../../../NestJS_Backend/src/modules/tct/domain-reporting'
@@ -70,6 +71,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     } else return error(501,'Feature not available')
     return response(rows(db,'SELECT * FROM projects WHERE id=?',[id])[0])
   }
+  if (p === '/api/v1/dev/tct/domains/options' && method === 'GET') return response({...reportingOptions(),capabilities:domainCapabilities({username:syntheticMe.user.username,isExternal:false,isSystemAdmin:true,authMethod:'session',roles:[]})})
   if (p === '/api/v1/dev/tct/domains' && (method === 'GET' || method === 'PUT')) {
     if (method === 'GET') {
       const year = url.searchParams.get('year') ?? '', month = url.searchParams.get('month') ?? ''

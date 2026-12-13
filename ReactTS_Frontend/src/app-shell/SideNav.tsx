@@ -5,6 +5,7 @@ import { useAuthStore } from '../auth/auth-store'
 import { BR_CHANGE_CLASS, canViewBrTracker } from '../features/traceability/br-change'
 import { cn } from '../lib/cn'
 import { useTraceStore } from '../features/traceability/trace-store'
+import { domainCapabilities } from '../../../NestJS_Backend/src/modules/tct/domain-access'
 import { NAV_SECTIONS } from './nav-items'
 
 /**
@@ -15,11 +16,12 @@ export function SideNav({ compact = false, onNavigate }: { compact?: boolean; on
   const { t } = useTranslation()
   const can = useCan()
   const canTrace = useAuthStore(state => canViewBrTracker(state.me))
+  const domainAccess=useAuthStore(state=>{const me=state.me;return !!me&&domainCapabilities({username:me.user.username,isExternal:me.user.isExternal,isSystemAdmin:me.isSystemAdmin,authMethod:me.authMethod,roles:me.roles}).read.length>0})
   const traceEnabled = useTraceStore(state => state.enabled)
   const sections = NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter(
-      (item) => (!item.devTrackerOnly || canTrace) && (!item.traceOnly || (canTrace && traceEnabled)) && (!item.permission || (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can)),
+      (item) => (!item.devTrackerOnly || canTrace) && (!item.tctDomainOnly || domainAccess) && (!item.traceOnly || (canTrace && traceEnabled)) && (!item.permission || (Array.isArray(item.permission) ? item.permission : [item.permission]).some(can)),
     ),
   })).filter((section) => section.items.length > 0)
 

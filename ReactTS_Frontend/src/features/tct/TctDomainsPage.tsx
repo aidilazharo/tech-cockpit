@@ -12,9 +12,11 @@ import { useTctReportingContext } from './reporting-context'
 import { ReportingFilters, contextAvailable } from './ReportingFilters'
 import { OptionsSchema, type ReportingOptions } from './tct-reporting.schemas'
 import { DOMAIN_FIELDS, emptyMetrics, isDomain, validInput, type Domain, type DomainReport, type Metrics, type ReportInput } from '../../../../NestJS_Backend/src/modules/tct/domain-reporting'
-import { syntheticReportingIdentityAllowed } from '../../../../NestJS_Backend/src/modules/tct/domain/synthetic-reporting-access'
+import { domainCapabilities, type DomainCapabilities } from '../../../../NestJS_Backend/src/modules/tct/domain-access'
 const PATH='/api/v1/dev/tct/domains'
 const KEY=['tct','domain-reports'] as const
+const CapabilitiesSchema=z.object({read:z.array(z.custom<Domain>(isDomain)),write:z.array(z.custom<Domain>(isDomain)),govern:z.boolean(),publishedOnly:z.boolean()})
+const DomainOptions=OptionsSchema.and(z.object({capabilities:CapabilitiesSchema}))
 const ReportSchema=z.object({domain:z.string().refine(isDomain),year:z.string(),month:z.string(),revision:z.number().int().positive(),status:z.enum(['Draft','Submitted','Published','Locked']),metrics:z.record(z.string(),z.number().nullable()),commentary:z.string(),actor:z.string(),updatedAt:z.iso.datetime(),decision:z.object({action:z.string(),reason:z.string(),approvalRef:z.string()}).optional()}).transform(row=>row as DomainReport)
 export const ReportsSchema=z.object({items:z.array(ReportSchema)})
 const name=(domain:Domain)=>domain==='System Availability'?'Infrastructure Stability':domain
@@ -24,12 +26,13 @@ function Fields({domain,metrics,update,disabled}:{domain:Domain;metrics:Metrics;
     <h3 className="heading-4">{group}</h3>{Object.entries(entries).map(([key,label])=>update?<TextField key={key} label={label} type="number" value={metrics[key]==null?'':String(metrics[key])} onChange={event=>update(key,event.target.value===''?null:Number(event.target.value))} disabled={disabled}/>:<div key={key} className="flex flex-wrap justify-between gap-2 text-sm"><span>{label}</span><strong>{format(metrics[key],label)}</strong></div>)}
   </section>)}</div>
 }
-function Domains({options,userId}:{options:ReportingOptions;userId:string}) {
+function Domains({options,userId,capabilities}:{options:ReportingOptions;userId:string;capabilities:DomainCapabilities}) {
   const client=useQueryClient(), trace=useTraceStore(state=>state.enabled)
   const [context,setContext]=useTctReportingContext(userId,options)
   const [order,setOrder]=useState(()=>loadCardOrder(userId))
   const [orderNotice,setOrderNotice]=useState('')
   const reorder=(domain:Domain|'',direction:number,reset=false)=>{const next=changeCardOrder(order,domain,direction,reset);setOrder(next);setOrderNotice(saveCardOrder(userId,next)?'Personal order saved.':'Card order changed for this session only.')}
+  const visibleOrder=order.filter(domain=>capabilities.read.includes(domain))
   const {year,month}=context
   const valid=contextAvailable(context,options)
   const [editing,setEditing]=useState<ReportInput|null>(null)
@@ -45,14 +48,14 @@ function Domains({options,userId}:{options:ReportingOptions;userId:string}) {
     {!valid&&<PageMessage variant="warning" title="Reset unavailable reporting selections"/>}
     {valid&&data.isPending&&<p role="status">Loading domain reports…</p>}
     {valid&&data.isError&&<PageMessage variant="error" title="Unable to load domain reports" action={<Button onClick={()=>void data.refetch()}>Retry</Button>}/>}
-    {valid&&data.isSuccess&&<div className="flex flex-wrap gap-2 items-center"><Button variant="secondary" disabled={!!editing||!!governance} onClick={()=>reorder('',0,true)}>Reset personal card order</Button><span role="status" className="text-sm text-text-subdued">{orderNotice||'Card ordering is personal to this account and browser.'}</span></div>}
-    {valid&&data.isSuccess&&<div className="grid gap-4 xl:grid-cols-2">{order.map((domain,index)=>{
+    {valid&&data.isSuccess&&visibleOrder.length===order.length&&<div className="flex flex-wrap gap-2 items-center"><Button variant="secondary" disabled={!!editing||!!governance} onClick={()=>reorder('',0,true)}>Reset personal card order</Button><span role="status" className="text-sm text-text-subdued">{orderNotice||'Card ordering is personal to this account and browser.'}</span></div>}
+    {valid&&data.isSuccess&&<div className="grid gap-4 xl:grid-cols-2">{visibleOrder.map((domain,index)=>{
       const versions=data.data.items.filter(row=>row.domain===domain).sort((a,b)=>b.revision-a.revision)
       const current=versions[0],metrics=current?.metrics??emptyMetrics(domain)
       return <article key={domain} className="flex min-w-0 flex-col gap-3 rounded-card border border-divider-default p-4" aria-label={name(domain)}>
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="heading-3">{name(domain)}</h2><Tag>{current?.status??'No report'}</Tag><Button variant="secondary" disabled={!!editing||!!governance||!!current&&current.status!=='Draft'} aria-label={'Edit '+name(domain)} onClick={()=>{save.reset();setEditing({domain,year,month,metrics:{...metrics},commentary:current?.commentary??'',revision:current?.revision??0,action:'save'})}}>Edit</Button></div>
-        {current&&current.status!=='Draft'&&<div className="flex flex-wrap gap-2">{(current.status==='Submitted'?['publish','reopen']:current.status==='Published'?['lock','reopen']:['reopen']).map(action=><Button key={action} variant="secondary" disabled={!!editing||!!governance||save.isPending} onClick={()=>{save.reset();setGovernance({report:current,action:action as 'publish'|'lock'|'reopen',reason:'',approvalRef:'',confirmed:false})}}>{action==='publish'?'Simulate publication':action==='lock'?'Lock report':'Reopen report'}</Button>)}</div>}
-        <div className="flex gap-2"><Button variant="secondary" aria-label={'Move '+name(domain)+' earlier'} disabled={index===0||!!editing||!!governance} onClick={()=>reorder(domain,-1)}>Move earlier</Button><Button variant="secondary" aria-label={'Move '+name(domain)+' later'} disabled={index===order.length-1||!!editing||!!governance} onClick={()=>reorder(domain,1)}>Move later</Button></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="heading-3">{name(domain)}</h2><Tag>{current?.status??'No report'}</Tag>{capabilities.write.includes(domain)&&<Button variant="secondary" disabled={!!editing||!!governance||!!current&&current.status!=='Draft'} aria-label={'Edit '+name(domain)} onClick={()=>{save.reset();setEditing({domain,year,month,metrics:{...metrics},commentary:current?.commentary??'',revision:current?.revision??0,action:'save'})}}>Edit</Button>}</div>
+        {capabilities.govern&&current&&current.status!=='Draft'&&<div className="flex flex-wrap gap-2">{(current.status==='Submitted'?['publish','reopen']:current.status==='Published'?['lock','reopen']:['reopen']).map(action=><Button key={action} variant="secondary" disabled={!!editing||!!governance||save.isPending} onClick={()=>{save.reset();setGovernance({report:current,action:action as 'publish'|'lock'|'reopen',reason:'',approvalRef:'',confirmed:false})}}>{action==='publish'?'Simulate publication':action==='lock'?'Lock report':'Reopen report'}</Button>)}</div>}
+        {visibleOrder.length===order.length&&<div className="flex gap-2"><Button variant="secondary" aria-label={'Move '+name(domain)+' earlier'} disabled={index===0||!!editing||!!governance} onClick={()=>reorder(domain,-1)}>Move earlier</Button><Button variant="secondary" aria-label={'Move '+name(domain)+' later'} disabled={index===order.length-1||!!editing||!!governance} onClick={()=>reorder(domain,1)}>Move later</Button></div>}
         <Fields domain={domain} metrics={metrics}/>
         <TctNarrativeView value={current?.commentary??''}/>
         <p className="text-sm text-text-subdued">{current?'Synthetic manual input · revision '+current.revision+' · '+current.updatedAt:'No values recorded. No enterprise KPI source connected.'}</p>
@@ -70,9 +73,9 @@ function Domains({options,userId}:{options:ReportingOptions;userId:string}) {
 }
 export function TctDomainsPage() {
   const me=useMe()
-  const authorized=!!me&&syntheticReportingIdentityAllowed({username:me.user.username,isExternal:me.user.isExternal,isSystemAdmin:me.isSystemAdmin,authMethod:me.authMethod})
-  const options=useQuery({queryKey:['tct','reporting-options'],enabled:authorized,queryFn:()=>api('/api/v1/dev/tct/commentary/options',{schema:OptionsSchema})})
-  if(!authorized)return <><h1 className="heading-1">Access denied</h1><PageMessage variant="warning" title="Synthetic administrator required"/></>
-  return <><h1 className="heading-1">Technology Domains</h1><PageMessage variant="informative" title="Synthetic data only. Production domain permissions and authoritative sources are not connected."/>
-    {options.isPending&&<p role="status">Loading reporting options…</p>}{options.isError&&<PageMessage variant="error" title="Reporting configuration unavailable"/>}{options.data&&me&&<Domains key={me.user.id} options={options.data} userId={me.user.id}/>}</>
+  const authorized=!!me&&domainCapabilities({username:me.user.username,isExternal:me.user.isExternal,isSystemAdmin:me.isSystemAdmin,authMethod:me.authMethod,roles:me.roles}).read.length>0
+  const options=useQuery({queryKey:['tct','domain-options',me?.user.id],enabled:authorized,queryFn:()=>api(PATH+'/options',{schema:DomainOptions})})
+  if(!authorized)return <><h1 className="heading-1">Access denied</h1><PageMessage variant="warning" title="Synthetic domain assignment required"/></>
+  return <><h1 className="heading-1">Technology Domains</h1><PageMessage variant="informative" title="Synthetic data only. Assigned domain roles are development-only; production access is not enabled."/>
+    {options.isPending&&<p role="status">Loading reporting options…</p>}{options.isError&&<PageMessage variant="error" title="Reporting configuration unavailable"/>}{options.data&&me&&<Domains key={me.user.id} options={options.data} capabilities={options.data.capabilities} userId={me.user.id}/>}</>
 }

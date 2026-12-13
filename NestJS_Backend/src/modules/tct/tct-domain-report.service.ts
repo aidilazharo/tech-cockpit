@@ -3,27 +3,31 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable 
 import type { Principal } from '../access/principal.js';
 import { User } from '../identity/user.entity.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
-import { syntheticReportingIdentityAllowed } from './domain/synthetic-reporting-access.js';
+import { domainCapabilities, mayWriteDomain, visibleDomainReports } from './domain-access.js';
 import { TctDomainReport } from './tct-domain-report.entity.js';
 import { nextReport, validInput, type DomainReport, type ReportInput } from './domain-reporting.js';
-import { validContext } from './tct-reporting-options.js';
+import { reportingOptions, validContext } from './tct-reporting-options.js';
 
 @Injectable()
 export class TctDomainReportService {
   constructor(private readonly em: EntityManager) {}
   private async authorize(principal: Principal) {
     const { user, auth, isSystemAdmin } = principal;
-    if (!syntheticReportingIdentityAllowed({ username: user.username, isExternal: user.isExternal, isSystemAdmin, authMethod: auth.method }) ||
-        !await this.em.fork().findOne(User, { id: user.id, username: 'sqlite-dev-admin', status: 'active', isExternal: false })) throw new ForbiddenException('Active synthetic administrator required');
+    const caps=domainCapabilities({username:user.username,isExternal:user.isExternal,isSystemAdmin,authMethod:auth.method,roles:principal.grants.filter(g=>g.scope.scopeType==='global'&&g.scope.scopeId===null).map(g=>g.roleCode)});
+    if (!caps.read.length || !await this.em.fork().findOne(User, { id: user.id, username: user.username, status: 'active', isExternal: false })) throw new ForbiddenException('Active synthetic domain assignment required');
+    return caps;
   }
+  async options(principal:Principal) { const capabilities=await this.authorize(principal);return {...reportingOptions(),capabilities}; }
   async list(principal: Principal, year: string, month: string) {
-    await this.authorize(principal);
+    const caps=await this.authorize(principal);
     if (!validContext({ year, month, function: 'All' })) throw new BadRequestException('Unknown reporting period');
-    return (await this.em.fork().find(TctDomainReport, {year,month}, {orderBy:{domain:'asc',revision:'desc'}})).map(row => JSON.parse(row.payload) as DomainReport);
+    const records=(await this.em.fork().find(TctDomainReport, {year,month,domain:{$in:caps.read}}, {orderBy:{domain:'asc',revision:'desc'}})).map(row => JSON.parse(row.payload) as DomainReport);
+    return visibleDomainReports(records,caps);
   }
   async save(principal: Principal, input: ReportInput) {
-    await this.authorize(principal);
+    const caps=await this.authorize(principal);
     if (!validInput(input) || !validContext({year:input.year,month:input.month,function:'All'})) throw new BadRequestException('Invalid domain report');
+    if (!mayWriteDomain(caps,input.domain,input.action)) throw new ForbiddenException('Action outside assigned synthetic domain');
     try {
       return await this.em.fork().transactional(async em => {
         const key = {domain:input.domain,year:input.year,month:input.month};

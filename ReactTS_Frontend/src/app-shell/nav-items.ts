@@ -38,6 +38,8 @@ export interface NavItem {
   traceIds?: readonly string[]
   /** The existing SQLite synthetic administrator only. */
   devTrackerOnly?: boolean
+  /** Separate synthetic domain roles; never substitutes for API authorization. */
+  tctDomainOnly?: boolean
   /** Tracker navigation is visible only while BR/JIRA is enabled. */
   traceOnly?: boolean
   /** Match the path exactly (home). */
@@ -73,7 +75,7 @@ export const NAV_SECTIONS: NavSection[] = [
     brChanged: true,
     items: [
       { to: '/dev/tct/tech-to-enterprise', label: 'nav.tctReporting', icon: LandscapeIcon, brChanged: true, devTrackerOnly: true, traceIds: ['BR-050', 'BR-074', 'BR-053', 'BR-077'] },
-      { to: '/dev/tct/domains', label: 'nav.tctDomains', icon: LandscapeIcon, brChanged: true, devTrackerOnly: true, traceIds: ['BR-056', 'COC-2641', 'COC-2643'] },
+      { to: '/dev/tct/domains', label: 'nav.tctDomains', icon: LandscapeIcon, brChanged: true, tctDomainOnly: true, traceIds: ['BR-056', 'COC-2641', 'COC-2643'] },
       { to: '/dev/tct/ai-readiness', label: 'nav.aiReadinessPreview', icon: LandscapeIcon, brChanged: true, devTrackerOnly: true, traceIds: ['BR-055', 'COC-2623', 'COC-2626', 'COC-2627'] },
       { to: BR_TRACKERS.tct.path, label: BR_TRACKERS.tct.label, icon: ListIcon, brChanged: true, devTrackerOnly: true, traceOnly: true },
     ],

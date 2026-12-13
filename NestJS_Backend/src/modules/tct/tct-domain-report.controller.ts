@@ -14,6 +14,9 @@ const Input = z.custom<ReportInput>(validInput);
 @Controller({path:'dev/tct/domains',version:'1'})
 export class TctDomainReportController {
   constructor(private readonly reports:TctDomainReportService) {}
+  @Get('options')
+  @Authenticated('Load synthetic domain capabilities and reporting choices')
+  async options(@CurrentPrincipal() principal:Principal,@Res({passthrough:true}) res:Response){res.set('Cache-Control','no-store');return this.reports.options(principal);}
   @Get()
   @Authenticated('Read synthetic domain reports')
   async list(@CurrentPrincipal() principal:Principal,@Query() query:unknown,@Res({passthrough:true}) res:Response) {

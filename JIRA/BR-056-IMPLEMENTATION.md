@@ -22,6 +22,10 @@
 
 - COC-2641/2643: four domain cards, monthly synthetic report editing and persisted draft/submit versions in both SQLite runtimes. Production assigned-domain roles remain disabled. Native verification deferred; no completion checkbox changed.
 
+## Scoped synthetic domain increment
+
+- COC-2635/2636/2637: explicitly assigned development domain role codes now restrict server queries, writes and domain controls. Synthetic ExCo role can view current published/locked records only, cannot edit or see drafts/history. Unassigned users denied. Existing admin remains a development-only simulator. Role assignments are not auto-granted. See `docs/TCT-SYNTHETIC-ACCESS.md`. QA and actual production role authorization remain outstanding.
+
 ## Completion status
 
 | Metric | Count |

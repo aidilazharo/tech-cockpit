@@ -6,6 +6,7 @@ import { evaluateMvp1aEligibility } from '../../../NestJS_Backend/src/modules/ga
 import { teamAssignmentReady } from '../../../NestJS_Backend/src/modules/gate/domain/br60-team-assignment'
 import { canPrepareAiUpdate } from '../../../NestJS_Backend/src/modules/tct/domain/br55-ai-update-readiness'
 import { z } from 'zod'
+import { bindDomainRag } from '../../../NestJS_Backend/src/modules/tct/domain-rag'
 import { domainCapabilities } from '../../../NestJS_Backend/src/modules/tct/domain-access'
 import { blank, transition, WorkflowError, type Snapshot, type Command } from '../../../NestJS_Backend/src/modules/tct/reporting-workflow'
 import { makeReceipt, type UploadInput } from '../../../NestJS_Backend/src/modules/tct/reporting-upload'
@@ -81,7 +82,10 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     if (!validInput(body) || !validContext({ year: body.year, month: body.month, function: 'All' })) return error(400, 'Invalid domain report')
     const current = rows(db, 'SELECT payload FROM tct_domain_report WHERE domain=? AND year=? AND month=? ORDER BY revision DESC LIMIT 1', [body.domain, body.year, body.month])[0]
     const previous = current ? JSON.parse(String(current.payload)) as DomainReport : undefined
-    const next = nextReport(previous, body, ADMIN, new Date().toISOString())
+    const now=new Date().toISOString()
+    const workflow=previous&&(body.action==='publish'||body.action==='restate')?rows(db,'SELECT payload FROM tct_workflow WHERE year=? AND month=? AND fn=? ORDER BY revision DESC LIMIT 1',[body.year,body.month,'All'])[0]:undefined
+    const binding=previous&&workflow?bindDomainRag(previous,(JSON.parse(String(workflow.payload)) as Snapshot).thresholds??[],now):null
+    const next = nextReport(previous, body, ADMIN, now, binding)
     if (!next) return error(409, 'Report changed or submitted; reload before editing')
     db.run('INSERT INTO tct_domain_report(domain,year,month,revision,payload) VALUES(?,?,?,?,?)', [next.domain,next.year,next.month,next.revision,JSON.stringify(next)])
     return response(next)

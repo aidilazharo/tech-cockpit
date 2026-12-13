@@ -22,6 +22,10 @@
 
 - COC-2864/2865/2866/2870/2872: provisional configurable synthetic threshold boundaries, effective-month selection, immutable versions, non-colour RAG labels and reference evidence. Configuration is scoped to the selected reporting context, not a production threshold master. Verification deferred.
 
+## Historical RAG binding increment
+
+- COC-2870/2872: bind synthetic KPI RAG and exact threshold reference at domain publication, persist the binding with the immutable report version, keep it unchanged on lock or threshold maintenance, and require explicit synthetic governance restatement on a Published (not Locked) report. Earlier bindings remain in history; old/unbound reports display Not bound. Formal verification and production threshold master remain outstanding.
+
 ## Completion status
 
 | Metric | Count |

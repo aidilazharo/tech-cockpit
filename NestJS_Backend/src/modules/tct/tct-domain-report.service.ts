@@ -4,6 +4,9 @@ import type { Principal } from '../access/principal.js';
 import { User } from '../identity/user.entity.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { domainCapabilities, mayWriteDomain, visibleDomainReports } from './domain-access.js';
+import { bindDomainRag } from './domain-rag.js';
+import { TctWorkflow } from './tct-workflow.entity.js';
+import type { Snapshot } from './reporting-workflow.js';
 import { TctDomainReport } from './tct-domain-report.entity.js';
 import { nextReport, validInput, type DomainReport, type ReportInput } from './domain-reporting.js';
 import { reportingOptions, validContext } from './tct-reporting-options.js';
@@ -33,7 +36,14 @@ export class TctDomainReportService {
         const key = {domain:input.domain,year:input.year,month:input.month};
         const row = await em.findOne(TctDomainReport,key,{orderBy:{revision:'desc'}});
         const before = row ? JSON.parse(row.payload) as DomainReport : undefined;
-        const after = nextReport(before,input,principal.user.id,new Date().toISOString());
+        const now=new Date().toISOString();
+        let binding=null;
+        if (before && (input.action==='publish'||input.action==='restate')) {
+          const workflow=await em.findOne(TctWorkflow,{year:input.year,month:input.month,function:'All'},{orderBy:{revision:'desc'}});
+          const thresholds=workflow?(JSON.parse(workflow.payload) as Snapshot).thresholds??[]:[];
+          binding=bindDomainRag(before,thresholds,now);
+        }
+        const after = nextReport(before,input,principal.user.id,now,binding);
         if (!after) throw new ConflictException('Report changed or submitted; reload before editing');
         const id = [after.domain,after.year,after.month,after.revision].join('|');
         em.create(TctDomainReport,{id,...key,revision:after.revision,payload:JSON.stringify(after)});

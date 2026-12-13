@@ -9,6 +9,15 @@
 - Initial tracker snapshot: 2026-12-13
 - Delivery readiness: Deferred — future integration; verify source-defined prerequisites before implementation.
 
+
+## Development update — 2026-12-13
+
+- Initial domain slice: Guard publication of machine-generated content using verified source references, authorized review and matching approved version; no generation or publication performed.
+- Jira references: COC-2923, COC-2925, COC-2926, COC-2927, COC-2928.
+- [Policy](../NestJS_Backend/src/modules/tct/domain/br84-ai-publication.ts) · [Unit test cases](../NestJS_Backend/src/modules/tct/domain/br84-ai-publication.spec.ts).
+- 7 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
+- No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
+
 ## Completion status
 
 | Metric | Count |

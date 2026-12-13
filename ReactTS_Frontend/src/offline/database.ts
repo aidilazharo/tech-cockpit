@@ -1,7 +1,7 @@
 import type { Me } from '../auth/auth-store'
 import { GateProjectSchema } from '../features/gate/gate-project.schemas'
 import { BR_CATALOGUE } from '../../../NestJS_Backend/src/modules/traceability/br-catalogue'
-import { reportingOptions, CommentaryInputSchema, validContext } from '../../../NestJS_Backend/src/modules/tct/tct-commentary.schemas'
+import { reportingOptions, CommentaryInputSchema, validContext } from './reporting-schema'
 import { evaluateMvp1aEligibility } from '../../../NestJS_Backend/src/modules/gate/domain/lifecycle'
 import { teamAssignmentReady } from '../../../NestJS_Backend/src/modules/gate/domain/br60-team-assignment'
 import { canPrepareAiUpdate } from '../../../NestJS_Backend/src/modules/tct/domain/br55-ai-update-readiness'

@@ -41,7 +41,13 @@ function Welcome() {
   useEffect(() => {
     let active = true
     if (!('serviceWorker' in navigator)) { setCacheStatus('Offline cache unavailable in this browser.'); return }
-    navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => { if (active) setCacheStatus('Offline cache ready. You can disconnect the network.') }).catch(() => { if (active) setCacheStatus('Offline cache unavailable. Keep this page open or reconnect.') })
+    navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(async () => {
+      if (!navigator.serviceWorker.controller) await new Promise<void>(resolve => {
+        const changed = () => { if (navigator.serviceWorker.controller) { navigator.serviceWorker.removeEventListener('controllerchange', changed); resolve() } }
+        navigator.serviceWorker.addEventListener('controllerchange', changed)
+        changed()
+      })
+      if (active) setCacheStatus('Offline cache ready. You can disconnect the network.') }).catch(() => { if (active) setCacheStatus('Offline cache unavailable. Keep this page open or reconnect.') })
     return () => { active = false }
   }, [])
   return <><h1 className="heading-1">Tech Cockpit — Offline edition</h1>
@@ -65,5 +71,5 @@ export async function startOffline() {
     { path: 'dev/br/tct', element: <BrTrackerPage key="tct" tracker={BR_TRACKERS.tct} /> },
     { path: '*', element: <><h1 className="heading-1">Not available offline</h1><Link to="/">Return home</Link></> },
   ] }])
-  createRoot(document.getElementById('root')!).render(<QueryClientProvider client={createQueryClient()}><ThemeController /><RouterProvider router={router} /></QueryClientProvider>)
+  createRoot(document.getElementById('root')!).render(<QueryClientProvider client={createQueryClient(true)}><ThemeController /><RouterProvider router={router} /></QueryClientProvider>)
 }

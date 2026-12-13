@@ -22,6 +22,10 @@
 
 - Four methods, explicit billable days, entered yearly FX, 8% SST except inter-company fees, contingency and continuing-license checks. Line rounding and pre-tax contingency are development conventions. Admin FX master, uploads, annual allocation review and tests outstanding.
 
+## Yearly FX administration increment
+
+- Synthetic PMO administration can maintain unique USD/RMB rates by financial year; default FY2027 fixtures 4.4 and 0.6436. Cost editor selects the master rate; server and browser reject stale or unavailable rates before locking a package. Existing locked packages retain their rates. Changes are revision-controlled and audited. Real rate source and business validation remain pending; tests not run.
+
 ## Completion status
 
 | Metric | Count |

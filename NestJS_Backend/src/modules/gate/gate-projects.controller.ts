@@ -7,6 +7,7 @@ import type { Principal } from '../access/principal.js';
 import type { GateProject } from './gate-project.entity.js';
 import { GateProjectIdSchema, GateSubmissionSchema, type GateSubmission, GateTeamSchema, type GateTeam, GateLeadSchema, type GateLead } from './gate-project.schemas.js';
 import { ApprovalWrite, InitiationWrite } from './gate-draft.schemas.js';
+import { FxWrite } from './gate-fx.js';
 import { WorkflowAction } from './gate-workflow.js';
 import { GateProjectsService } from './gate-projects.service.js';
 
@@ -40,6 +41,13 @@ export class GateProjectsController {
     trace(res, 'BR-058', 'COC-2658, COC-2660');
     return { items: await Promise.all(projects.map(async project => ({...view(project,principal),canWorkflowAct:(await this.projects.workflow(principal,project.id)).allowedActions.length>0}))) };
   }
+
+  @Get('fx-rates')
+  @Authenticated('Read synthetic yearly exchange rates')
+  async fxRates(@CurrentPrincipal() principal:Principal,@Res({passthrough:true}) res:Response){trace(res,'BR-063','COC-2702');return this.projects.fxRates(principal);}
+  @Put('fx-rates')
+  @Authenticated('Manage explicitly authorized synthetic yearly exchange rates')
+  async saveFxRates(@CurrentPrincipal() principal:Principal,@ZodBody(FxWrite) body:FxWrite,@Res({passthrough:true}) res:Response){trace(res,'BR-063','COC-2702');return this.projects.saveFxRates(principal,body);}
 
   @Get('options')
   @Authenticated('Read configured synthetic initiation options')

@@ -7,6 +7,7 @@ import { User } from '../identity/user.entity.js';
 import { activeCentre,readCentres,syntheticArchitecture } from './gate-reference.js';
 import { GovernanceConfig, actorActions, governanceRead, projectParticipant, teamMember } from './gate-governance.js';
 import { WorkflowState, WorkflowError, transition, stageFor, malaysiaDate, returnedChangesAllowed, type WorkflowAction } from './gate-workflow.js';
+import { FX_KEY,FxRates,syntheticRates,invalidFx,type FxWrite } from './gate-fx.js';
 import { GateDraft } from './gate-draft.entity.js';
 import { ApprovalData, InitiationData, type ApprovalWrite, type InitiationWrite } from './gate-draft.schemas.js';
 import { GateProject } from './gate-project.entity.js';
@@ -35,6 +36,24 @@ export class GateProjectsService {
   private master() {
     try { return readGateMaster(process.env.GATE_SYNTHETIC_MASTER_JSON); }
     catch { throw new ConflictException('Synthetic GATE master configuration is invalid'); }
+  }
+
+  private fxAdmin(principal:Principal){return principal.isSystemAdmin&&principal.user.username===SQLITE_DEV_USERNAME&&process.env.GATE_SYNTHETIC_WORKFLOW==='true';}
+  private async fxRecord(em:EntityManager){
+    const row=await em.findOne(GateDraft,{id:FX_KEY});
+    return {revision:row?.revision??0,rates:row?FxRates.parse(JSON.parse(row.payload)):syntheticRates()};
+  }
+  async fxRates(principal:Principal){await this.authorize(principal);return {...await this.fxRecord(this.em.fork()),canEdit:this.fxAdmin(principal)};}
+  async saveFxRates(principal:Principal,input:FxWrite){
+    await this.authorize(principal);if(!this.fxAdmin(principal))throw new ForbiddenException('Explicit synthetic PMO administration required');
+    return this.em.fork().transactional(async em=>{
+      const current=await this.fxRecord(em);if(current.revision!==input.revision)throw new ConflictException('Exchange rates changed; reload');
+      const revision=input.revision+1,payload=JSON.stringify(input.rates),updatedAt=new Date().toISOString();
+      if(current.revision){const changed=await em.nativeUpdate(GateDraft,{id:FX_KEY,revision:input.revision},{revision,payload,updatedAt});if(changed!==1)throw new ConflictException('Exchange rates changed');}
+      else em.create(GateDraft,{id:FX_KEY,revision,payload,updatedAt});
+      em.create(AuditLog,{action:'gate.fx.updated',actorUserId:principal.user.id,authMethod:principal.auth.method,sessionId:principal.auth.sessionId??null,resourceType:'gate-master',resourceId:FX_KEY,changes:{before:{rates:current.rates},after:{rates:input.rates}},metadata:{synthetic:true,br:'BR-063'}});
+      await em.flush();return {revision,rates:input.rates,canEdit:true};
+    });
   }
 
   async options(principal: Principal) {
@@ -277,6 +296,7 @@ export class GateProjectsService {
           if(!draft||!architecture.ready)throw new ConflictException('Synthetic source and saved draft required');
           const snapshot=ApprovalData.parse(JSON.parse(draft.payload)),active=(await this.activeSyntheticStaff(em)).map(user=>user.id);
           if(!activeCentre(centres,snapshot.costCentre)||![snapshot.sponsor,snapshot.businessOwner,snapshot.businessProductOwner].every(actor=>active.includes(actor)))throw new ConflictException('Choose active synthetic Cost Centre, Sponsor, Business Owner and Business Product Owner');
+          if(invalidFx(snapshot.implementationCosts,(await this.fxRecord(em)).rates))throw new ConflictException('Refresh year-specific exchange rates before submission');
           if(snapshot.delivery.some(row=>row.pic&&!active.includes(row.pic)))throw new ConflictException('Select active synthetic PIC');
         }
         if(input.action==='assign-pic'&&!(await this.activeSyntheticStaff(em)).some(user=>user.id===input.pic))throw new ConflictException('Select active synthetic PIC');

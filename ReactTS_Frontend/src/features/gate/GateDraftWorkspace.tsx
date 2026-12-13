@@ -7,6 +7,8 @@ import { useTraceStore } from '../traceability/trace-store'
 import { useGateReference,GateReferenceSelect,GateArchitecture } from './GateReference'
 import { permittedReturnedSections } from './gate-workflow'
 import { useGateWorkflow } from './GateWorkflowPanel'
+import { useGateFx } from './GateFxAdmin'
+import { invalidFx } from './gate-fx'
 import { GateCostEditor } from './GateCostEditor'
 import { financialIssues, implementationTotals } from './gate-finance'
 import { ApprovalRecord, type ApprovalData } from './gate-draft.schemas'
@@ -39,6 +41,7 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
   const trace = useTraceStore(s => s.enabled)
   const workflow=useGateWorkflow(project.id)
   const references=useGateReference(project.id)
+  const fx=useGateFx()
   const architectureConfirmed=references.data?.architecture.ready===true
   const canEdit = project.canEditDraft ?? (import.meta.env.MODE === 'offline')
   const path = '/api/v1/dev/gate/projects/' + encodeURIComponent(project.id) + '/draft'
@@ -79,6 +82,7 @@ export function GateDraftWorkspace({ project }: { project: GateProject }) {
   const disabled = !canEdit || !workflow.query.isSuccess || save.isPending || workflow.action.isPending || sectionLocked
   function update(patch: Partial<ApprovalData>) { if (disabled) return; setData(current => current ? { ...current, ...patch } : current); setDirty(true); setError(false) }
   const missing = issues(data)
+  if(!fx.isSuccess||invalidFx(data.implementationCosts,fx.data.rates))missing['Implementation Cost'].push('Refresh year-specific master exchange rates')
   if(references.isSuccess){const active=references.data.staff.map(x=>x.id);if(data.costCentre&&!references.data.centres.some(x=>x.active&&x.code===data.costCentre))missing['Project Details'].push('Select active cost centre');if(data.sponsor&&!references.data.sponsors.some(x=>x.id===data.sponsor))missing['Project Details'].push('Select configured sponsor');if([data.businessOwner,data.businessProductOwner].some(id=>id&&!active.includes(id)))missing['Project Details'].push('Select active business owners');if(data.delivery.some(row=>row.pic&&!active.includes(row.pic)))missing['Delivery Plan'].push('Select active PIC');}
   const total = Object.values(missing).reduce((sum,rows) => sum+rows.length,0)
   const duration = data.start && data.end && data.end >= data.start ? Math.round((Date.parse(data.end)-Date.parse(data.start))/86400000) : null

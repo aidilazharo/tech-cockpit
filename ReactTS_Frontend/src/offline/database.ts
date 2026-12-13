@@ -1,5 +1,6 @@
 import { WorkflowAction,WorkflowState,WorkflowError,transition,stageFor,malaysiaDate,actionsForStep,picActions,returnedChangesAllowed } from '../features/gate/gate-workflow'
 import { activeCentre,syntheticCentres,syntheticArchitecture } from '../features/gate/gate-reference'
+import { FX_KEY,FxWrite,FxRates,syntheticRates,invalidFx } from '../features/gate/gate-fx'
 import { ApprovalData,ApprovalWrite, InitiationWrite } from '../features/gate/gate-draft.schemas'
 import type { Me } from '../auth/auth-store'
 import { GateSubmissionSchema, PORTFOLIOS, nextGateProjectId } from '../../../NestJS_Backend/src/modules/gate/gate-project.schemas'
@@ -61,12 +62,22 @@ function draftRequest(db: Sqlite, key: string, method: string, body: unknown, ap
   if(approval)recordEvent(db,key.slice('approval:'.length),'gate.approval.draft.saved')
   return response({ data: input.data, revision, updatedAt })
 }
+function fxRecord(db:Sqlite){const row=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',[FX_KEY])[0];return {revision:Number(row?.revision??0),rates:row?FxRates.parse(JSON.parse(String(row.payload))):syntheticRates()};}
 function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   const url = new URL(path, 'https://offline.invalid')
   if (!path.startsWith('/api/v1/') || url.origin !== 'https://offline.invalid') return error(501, 'Feature not available')
   const p = url.pathname, method = init.method ?? 'GET'
   const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
   if (p === '/api/v1/me' && method === 'GET') return response(syntheticMe)
+  if(p===GATE+'/fx-rates'){
+    const current=fxRecord(db);if(method==='GET')return response({...current,canEdit:true});
+    if(method!=='PUT')return error(405,'Method not supported');
+    const input=FxWrite.parse(body);if(input.revision!==current.revision)return error(409,'Exchange rates changed');
+    const revision=input.revision+1,at=new Date().toISOString();
+    db.run('INSERT INTO gate_draft VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,revision=excluded.revision,updatedAt=excluded.updatedAt',[FX_KEY,JSON.stringify(input.rates),revision,at]);
+    db.run('INSERT INTO gate_draft_audit(draftId,actorId,revision,updatedAt) VALUES(?,?,?,?)',[FX_KEY,ADMIN,revision,at]);
+    return response({revision,rates:input.rates,canEdit:true});
+  }
   if (p === GATE + '/initiation-draft') return draftRequest(db, 'initiation:' + ADMIN, method, body, false)
   if (p === GATE + '/options' && method === 'GET') return response({portfolios:demoOptions})
   if (p === GATE && method === 'GET') return response({items:rows(db,'SELECT * FROM projects ORDER BY submittedAt DESC,id DESC LIMIT 100').map(p=>projectView(db,p))})
@@ -103,6 +114,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
         if(!draft||!architecture.ready)return error(409,'Synthetic source and saved draft required')
         const snapshot=ApprovalData.parse(JSON.parse(String(draft.payload)))
         if(!activeCentre(centres,snapshot.costCentre)||![snapshot.sponsor,snapshot.businessOwner,snapshot.businessProductOwner].every(id=>STAFF.some(x=>x.id===id)))return error(409,'Select active synthetic references')
+        if(invalidFx(snapshot.implementationCosts,fxRecord(db).rates))return error(409,'Refresh yearly exchange rates');
         if(snapshot.delivery.some(row=>row.pic&&!STAFF.some(x=>x.id===row.pic)))return error(409,'Select active PIC')
       }
       if(input.action==='assign-pic'&&!STAFF.some(x=>x.id===input.pic))return error(409,'Select active PIC')

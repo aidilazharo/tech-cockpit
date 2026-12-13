@@ -33,6 +33,11 @@ Scope: BR-057 through BR-073, 146 Jira entries including roll-ups, analysis, dev
 
 The linked BR implementation checklists retain the source DoD and all original Jira statuses. No issue has been marked QA passed, UAT accepted or Done. The totals above describe scope, not completed issues.
 
+## Subsequent BR branch increments
+
+- Post-approval PIC assignment is now a separate audited record; all missing activity owners must be assigned before Execution (generalized convention, not BA-approved).
+- Yearly USD/RMB rate master administration is implemented in the synthetic costing workspace. FY2027 rates are fixture defaults; other years require explicit entries. Submitted package validation checks the current master and preserves locked rates.
+
 ## Generalizations and limitations
 
 - Explicit billable days; monthly inclusive month count; fixed amount assigned year; annual terms multiply rate and quantity. Financial calculations round each line to cents; contingency applies to pre-tax base. 8% SST excludes inter-company fees. Year-specific FX entered by preparer; full PMO FX master administration and detailed allocation/rounding policy need review.

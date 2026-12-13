@@ -4,7 +4,8 @@ import { parseEnv } from './config/env.js';
 import { listenDevProxySocket } from './database/dev-proxy-socket.js';
 
 // Local development reads .env; deployed environments use App Service settings / Key Vault.
-if (existsSync('.env')) {
+// The explicit local launcher uses only its process environment, not a deployed .env.
+if (process.env.DEV_AUTH_MODE !== 'local-auto-login' && existsSync('.env')) {
   process.loadEnvFile('.env');
 }
 const env = parseEnv(process.env);

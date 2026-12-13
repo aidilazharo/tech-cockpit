@@ -32,15 +32,16 @@ export class SqliteDevLoginController {
 
   private allowed(req: AppRequest): boolean {
     return this.env.DB_DRIVER === 'sqlite' && this.env.SQLITE_DEV_ONLY === 'true' &&
-      this.env.NODE_ENV !== 'production' && req.secure &&
-      (this.env.DEV_AUTH_MODE === 'auto-login' || Boolean(this.env.SQLITE_DEV_PASSWORD));
+      this.env.NODE_ENV !== 'production' &&
+      (req.secure || this.env.DEV_AUTH_MODE === 'local-auto-login') &&
+      (this.env.DEV_AUTH_MODE === 'auto-login' || this.env.DEV_AUTH_MODE === 'local-auto-login' || Boolean(this.env.SQLITE_DEV_PASSWORD));
   }
 
   @Get('login')
   @Public('Development-only password form; no session created on GET')
   form(@Req() req: AppRequest, @Res() res: Response): void {
     if (!this.allowed(req)) { res.sendStatus(404); return; }
-    if (this.env.DEV_AUTH_MODE === 'auto-login') {
+    if (this.env.DEV_AUTH_MODE === 'auto-login' || this.env.DEV_AUTH_MODE === 'local-auto-login') {
       res.set('Cache-Control', 'no-store').redirect(303, this.env.APP_BASE_URL);
       return;
     }
@@ -52,7 +53,7 @@ export class SqliteDevLoginController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async login(@Body('password') password: unknown, @Req() req: AppRequest, @Res() res: Response): Promise<void> {
     res.set('Cache-Control', 'no-store');
-    if (!this.allowed(req) || this.env.DEV_AUTH_MODE === 'auto-login') { res.sendStatus(404); return; }
+    if (!this.allowed(req) || this.env.DEV_AUTH_MODE === 'auto-login' || this.env.DEV_AUTH_MODE === 'local-auto-login') { res.sendStatus(404); return; }
     if (!isTrustedOrigin(req, [this.env.APP_BASE_URL])) { res.sendStatus(403); return; }
     if (typeof password !== 'string' || password.length > 256 ||
         !timingSafeEqual(digest(password), digest(this.env.SQLITE_DEV_PASSWORD!))) {
@@ -68,7 +69,7 @@ export class SqliteDevLoginController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async autoLogin(@Req() req: AppRequest, @Res() res: Response): Promise<void> {
     res.set('Cache-Control', 'no-store');
-    if (!this.allowed(req) || this.env.DEV_AUTH_MODE !== 'auto-login') { res.sendStatus(404); return; }
+    if (!this.allowed(req) || !['auto-login', 'local-auto-login'].includes(this.env.DEV_AUTH_MODE ?? '')) { res.sendStatus(404); return; }
     if (!isTrustedOrigin(req, [this.env.APP_BASE_URL])) { res.sendStatus(403); return; }
     await this.issueSession(req, res, true);
   }

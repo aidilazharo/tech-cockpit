@@ -46,7 +46,7 @@ const envSchema = z.object({
   DB_PATH: z.string().optional(),
   SQLITE_DEV_ONLY: z.literal('true').optional(),
   SQLITE_DEV_PASSWORD: z.string().min(32).max(256).optional(),
-  DEV_AUTH_MODE: z.enum(['password', 'auto-login']).optional(),
+  DEV_AUTH_MODE: z.enum(['password', 'auto-login', 'local-auto-login']).optional(),
   SQLITE_DEV_PROXY_SOCKET: z.string().optional(),
   DB_HOST: z.string().min(1),
   DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
@@ -168,14 +168,24 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     }
     source = { ...source, SQLITE_DEV_PROXY_SOCKET: source.SQLITE_DEV_PROXY_SOCKET ?? '/run/techcockpit-proxy/backend.sock' };
   }
+  if (source.DEV_AUTH_MODE === 'local-auto-login') {
+    if (source.DB_DRIVER !== 'sqlite' || source.SQLITE_DEV_ONLY !== 'true' ||
+        !['development', 'test'].includes(source.NODE_ENV ?? '') ||
+        source.APP_BASE_URL !== 'http://localhost:5173' ||
+        source.API_BASE_URL !== source.APP_BASE_URL ||
+        source.FRONTEND_ORIGINS !== source.APP_BASE_URL ||
+        (source.PORT !== undefined && source.PORT !== '3000')) {
+      throw new EnvValidationError(['DEV_AUTH_MODE: local-auto-login requires synthetic SQLite, exact http://localhost:5173 origin and loopback port 3000']);
+    }
+  }
   // This is an explicitly opted-in, single-administrator synthetic-data sandbox.
   // Do not permit it as a UAT/production or multi-user substitute for PostgreSQL.
   if (source.DB_DRIVER === 'sqlite') {
     if (!['development', 'test'].includes(source.NODE_ENV ?? '') || source.SQLITE_DEV_ONLY !== 'true' ||
         !source.DB_PATH || !isAbsolute(source.DB_PATH) ||
-        (source.DEV_AUTH_MODE !== 'auto-login' && (!source.SQLITE_DEV_PASSWORD || source.SQLITE_DEV_PASSWORD.length < 32)) ||
+        (source.DEV_AUTH_MODE !== 'auto-login' && source.DEV_AUTH_MODE !== 'local-auto-login' && (!source.SQLITE_DEV_PASSWORD || source.SQLITE_DEV_PASSWORD.length < 32)) ||
         source.STORAGE_DRIVER === 'azure-blob' || source.SAML_IDP_METADATA_URL ||
-        !source.APP_BASE_URL?.startsWith('https://') || source.API_BASE_URL !== source.APP_BASE_URL) {
+        (source.DEV_AUTH_MODE !== 'local-auto-login' && !source.APP_BASE_URL?.startsWith('https://')) || source.API_BASE_URL !== source.APP_BASE_URL) {
       throw new EnvValidationError(['DB_DRIVER: SQLite requires explicit development/test mode, SQLITE_DEV_ONLY=true, an absolute DB_PATH, a strong SQLITE_DEV_PASSWORD in password mode, local storage, no SAML and a shared HTTPS app/API origin']);
     }
     // Preserve the existing Env type; these placeholders never reach a PostgreSQL driver.

@@ -7,7 +7,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     // Same-origin API calls in development; the backend listens on 3000.
-    proxy: { "/api": "http://localhost:3000" },
+    proxy: { "/api": process.env.VITE_SQLITE_LOCAL_DEV === "true" ? "http://127.0.0.1:3000" : "http://localhost:3000" },
+    ...(process.env.VITE_SQLITE_LOCAL_DEV === "true" ? { host: "localhost", port: 5173, strictPort: true } : {}),
     // Transforms the app and its imports as the server starts, so the first page (and Playwright's first journeys) is not a cold one.
     // Not under Vitest: there it compiles the whole app alongside the first, longest test files.
     warmup: process.env.VITEST

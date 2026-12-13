@@ -111,7 +111,7 @@ export function configureApp(app: NestExpressApplication, env: Env): NestExpress
   // in auto-login mode; the socket directory is restricted to the proxy group.
   app.set('trust proxy', env.DEV_AUTH_MODE === 'auto-login'
     ? (address: string | undefined, hop: number) => address === undefined && hop === 0
-    : 1);
+    : env.DEV_AUTH_MODE === 'local-auto-login' ? false : 1);
   app.use(requestIdMiddleware);
   if (env.DEV_AUTH_MODE === 'auto-login') {
     // The proxy must verify client certificates and overwrite the headers.
@@ -127,6 +127,25 @@ export function configureApp(app: NestExpressApplication, env: Env): NestExpress
           typeof forwarded !== 'string' || !isIP(forwarded) || req.ip !== forwarded ||
           req.headers['x-techcockpit-client-verify'] !== 'SUCCESS') {
         problem(res, req, 403, 'Forbidden', 'Development client is not authorized.');
+        return;
+      }
+      next();
+    });
+  }
+  if (env.DEV_AUTH_MODE === 'local-auto-login') {
+    // Vite forwards the original Host on localhost. Reject DNS rebinding,
+    // external origins, cross-site browser requests, and non-loopback peers.
+    // No forwarded headers can establish trust in this mode.
+    app.use((req: AppRequest, res: Response, next: NextFunction) => {
+      const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '');
+      const loopback = peer === '127.0.0.1' || peer === '::1';
+      const health = req.method === 'GET' && req.path === '/api/v1/health' &&
+        (req.headers.host === '127.0.0.1:3000' || req.headers.host === 'localhost:3000');
+      if (!loopback || (!health && req.headers.host !== 'localhost:5173') ||
+          (req.headers.origin !== undefined && req.headers.origin !== env.APP_BASE_URL) ||
+          req.headers['sec-fetch-site'] === 'cross-site' ||
+          req.headers['sec-fetch-site'] === 'same-site') {
+        problem(res, req, 403, 'Forbidden', 'Local development requests must come from localhost.');
         return;
       }
       next();

@@ -167,3 +167,33 @@ a strong SQLITE_DEV_PASSWORD, set DEV_AUTH_MODE=password, revert Nginx's
 upstream to 127.0.0.1:3000, and rebuild with VITE_SQLITE_DEV_AUTO_LOGIN=false.
 Keep certificate protection until password authentication is verified.
 Never use auto-login with real data or production.
+
+## Native Windows (no WSL)
+
+For one trusted laptop, use the separate localhost-only synthetic SQLite
+mode. The launcher creates a private NTFS ACL-protected folder under
+%LOCALAPPDATA%\TechCockpit\local-dev and a persistent internal signing secret.
+It does not load the server .env or copy server data. Windows uses ACLs
+instead of POSIX mode bits; the launcher restricts the new directory to
+the current user, SYSTEM and administrators. Do not move the database to
+a shared directory or use real data.
+
+Install Node.js 24 and Git for Windows. From the release checkout in
+PowerShell run in two terminals:
+
+    powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\start-windows-dev.ps1 -Component backend
+    powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\start-windows-dev.ps1 -Component frontend
+
+Visit http://localhost:5173 (not the laptop's LAN address). The backend
+binds 127.0.0.1:3000 and Vite uses localhost:5173 with a same-origin API proxy.
+The backend requires the exact localhost Host and allowed Origin, rejects
+cross-site browser requests and does not trust forwarded headers. Local
+processes and other users on the same computer are within the trust boundary;
+do not use on a shared or untrusted computer, forward either port, or expose
+Vite to the network. Chrome accepts Secure session cookies on localhost.
+No application password, proxy token or browser certificate is needed.
+
+This is separate from Linux auto-login, whose Unix socket and verified
+client certificate requirements remain unchanged. Production SSO and
+PostgreSQL settings remain unchanged. The Windows CI job verifies the local
+HTTP runtime; the full business feature readiness gates remain separate.

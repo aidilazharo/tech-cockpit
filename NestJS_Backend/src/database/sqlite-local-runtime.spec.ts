@@ -1,0 +1,56 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { createApp } from '../app.factory.js';
+import { parseEnv } from '../config/env.js';
+
+const local = {
+  NODE_ENV: 'test', DB_DRIVER: 'sqlite', SQLITE_DEV_ONLY: 'true',
+  DEV_AUTH_MODE: 'local-auto-login', APP_BASE_URL: 'http://localhost:5173',
+  API_BASE_URL: 'http://localhost:5173', FRONTEND_ORIGINS: 'http://localhost:5173',
+  PORT: '3000', DB_PATH: join(tmpdir(), 'local-test.sqlite'),
+  SESSION_JWT_SECRET: 'test-session-secret-test-session-secret',
+};
+
+describe('Local SQLite runtime', () => {
+  it('only accepts explicit local synthetic configuration', () => {
+    expect(parseEnv(local).DEV_AUTH_MODE).toBe('local-auto-login');
+    for (const override of [
+      { NODE_ENV: 'production' }, { DB_DRIVER: 'postgresql' }, { SQLITE_DEV_ONLY: undefined },
+      { APP_BASE_URL: 'http://example.com' }, { API_BASE_URL: 'http://localhost:3000' },
+      { FRONTEND_ORIGINS: '*' }, { PORT: '4000' },
+    ]) expect(() => parseEnv({ ...local, ...override })).toThrow(/DEV_AUTH_MODE/);
+  });
+
+  it('issues a real local session and rejects spoofed Host and cross-origin requests', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'techcockpit-local-'));
+    const env = parseEnv({ ...local, DB_PATH: join(dir, 'application.sqlite') });
+    const app = await createApp(env);
+    try {
+      await app.init();
+      const server = app.getHttpServer();
+      const login = () => request(server).post('/api/v1/auth/dev/auto-login');
+      await login().set('Host', 'evil.example').set('Origin', env.APP_BASE_URL).expect(403);
+      await login().set('Host', 'localhost:5173').set('Origin', 'http://evil.example').expect(403);
+      await login().set('Host', 'localhost:5173').set('Origin', env.APP_BASE_URL)
+        .set('Sec-Fetch-Site', 'cross-site').expect(403);
+      await login().set('Host', 'localhost:5173').expect(403);
+      await request(server).get('/api/v1/me').set('Host', 'localhost:5173').expect(401);
+      const res = await login().set('Host', 'localhost:5173').set('Origin', env.APP_BASE_URL)
+        .set('Sec-Fetch-Site', 'same-origin').expect(204);
+      const cookies = (res.headers['set-cookie'] as unknown as string[]).map(cookie => cookie.split(';')[0]).join('; ');
+      const me = await request(server).get('/api/v1/me').set('Host', 'localhost:5173').set('Cookie', cookies).expect(200);
+      expect(me.body.user.username).toBe('sqlite-dev-admin');
+      expect(me.body.isSystemAdmin).toBe(true);
+      await request(server).get('/api/v1/dev/traceability/BR-055/readiness')
+        .set('Host', 'localhost:5173').set('Cookie', cookies).expect(200);
+      await request(server).get('/api/v1/me').set('Host', 'evil.example').set('Cookie', cookies).expect(403);
+      await request(server).get('/api/v1/health').set('Host', 'localhost:3000').expect(200);
+    } finally {
+      await app.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+});

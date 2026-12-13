@@ -56,7 +56,10 @@ export async function prepareDevRuntimeSqlite(env: Env): Promise<void> {
   const fresh = !existsSync(file);
   if (fresh) closeSync(openSync(file, 'wx', 0o600));
   const info = lstatSync(file);
-  if (!info.isFile() || info.isSymbolicLink() || (info.mode & 0o077) !== 0) {
+  // NTFS uses Windows ACLs, not POSIX group/other permission bits. The local
+  // PowerShell launcher creates a private ACL-protected directory in LOCALAPPDATA.
+  const windowsLocal = process.platform === 'win32' && env.DEV_AUTH_MODE === 'local-auto-login';
+  if (!info.isFile() || info.isSymbolicLink() || (!windowsLocal && (info.mode & 0o077) !== 0)) {
     throw new Error('SQLite database must be a private regular file (mode 0600)');
   }
   const orm = await MikroORM.init(config);

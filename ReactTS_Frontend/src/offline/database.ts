@@ -6,6 +6,7 @@ import { evaluateMvp1aEligibility } from '../../../NestJS_Backend/src/modules/ga
 import { teamAssignmentReady } from '../../../NestJS_Backend/src/modules/gate/domain/br60-team-assignment'
 import { canPrepareAiUpdate } from '../../../NestJS_Backend/src/modules/tct/domain/br55-ai-update-readiness'
 import { z } from 'zod'
+import { nextReport, validInput, type DomainReport } from '../../../NestJS_Backend/src/modules/tct/domain-reporting'
 
 type Value = string | number | null
 interface Statement { bind(values: Value[]): void; step(): boolean; getAsObject(): Record<string, Value>; free(): void }
@@ -27,6 +28,7 @@ function rows(db: Sqlite, sql: string, values: Value[] = []) {
   try { statement.bind(values); const result: Record<string, Value>[] = []; while (statement.step()) result.push(statement.getAsObject()); return result } finally { statement.free() }
 }
 function schema(db: Sqlite) {
+  db.run('CREATE TABLE IF NOT EXISTS tct_domain_report(domain TEXT NOT NULL, year TEXT NOT NULL, month TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(domain,year,month,revision))')
   db.run('CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, title TEXT NOT NULL, overview TEXT NOT NULL, portfolio TEXT NOT NULL, origin TEXT NOT NULL, submittedAt TEXT NOT NULL, projectStatus TEXT NOT NULL, workflowStage TEXT NOT NULL, workstreamLeadId TEXT, productManagerId TEXT); CREATE TABLE IF NOT EXISTS commentary(year TEXT NOT NULL, month TEXT NOT NULL, fn TEXT NOT NULL, section TEXT NOT NULL, card TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL, PRIMARY KEY(year,month,fn,section,card))')
 }
 function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
@@ -63,6 +65,20 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
       db.run("UPDATE projects SET workflowStage='architectureDiscovery', workstreamLeadId=?, productManagerId=? WHERE id=?",[input.workstreamLeadId,input.productManagerId,id])
     } else return error(501,'Feature not available')
     return response(rows(db,'SELECT * FROM projects WHERE id=?',[id])[0])
+  }
+  if (p === '/api/v1/dev/tct/domains' && (method === 'GET' || method === 'PUT')) {
+    if (method === 'GET') {
+      const year = url.searchParams.get('year') ?? '', month = url.searchParams.get('month') ?? ''
+      if (!validContext({ year, month, function: 'All' })) return error(400, 'Invalid reporting period')
+      return response({ items: rows(db, 'SELECT payload FROM tct_domain_report WHERE year=? AND month=? ORDER BY domain, revision DESC', [year, month]).map(row => JSON.parse(String(row.payload))) })
+    }
+    if (!validInput(body) || !validContext({ year: body.year, month: body.month, function: 'All' })) return error(400, 'Invalid domain report')
+    const current = rows(db, 'SELECT payload FROM tct_domain_report WHERE domain=? AND year=? AND month=? ORDER BY revision DESC LIMIT 1', [body.domain, body.year, body.month])[0]
+    const previous = current ? JSON.parse(String(current.payload)) as DomainReport : undefined
+    const next = nextReport(previous, body, ADMIN, new Date().toISOString())
+    if (!next) return error(409, 'Report changed or submitted; reload before editing')
+    db.run('INSERT INTO tct_domain_report(domain,year,month,revision,payload) VALUES(?,?,?,?,?)', [next.domain,next.year,next.month,next.revision,JSON.stringify(next)])
+    return response(next)
   }
   if (p === TCT + '/options' && method === 'GET') return response(reportingOptions())
   if (p === TCT && (method === 'GET' || method === 'PUT')) {

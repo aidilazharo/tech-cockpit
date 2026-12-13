@@ -11,6 +11,7 @@ import { Brand } from '../app-shell/Brand'
 import { SideNav } from '../app-shell/SideNav'
 import { GateProjectsPage } from '../features/gate/GateProjectsPage'
 import { TctReportingPage } from '../features/tct/TctReportingPage'
+import { TctDomainsPage } from '../features/tct/TctDomainsPage'
 import { ProjectEligibilityPage } from '../features/traceability/ProjectEligibilityPage'
 import { Br55ReadinessPage } from '../features/traceability/Br55ReadinessPage'
 import { BrTrackerPage } from '../features/traceability/BrTrackerPage'
@@ -68,6 +69,7 @@ function Welcome() {
         <h2 className="heading-3">Tech Control Tower</h2>
         <p className="text-text-subdued">Review technology performance, reporting commentary and AI readiness.</p>
         <Link className="font-semibold text-text-link underline" to="/dev/tct/tech-to-enterprise">Open Tech-to-Enterprise View</Link>
+        <Link className="text-text-link underline" to="/dev/tct/domains">Technology Domains</Link>
         <Link className="text-text-link underline" to="/dev/tct/ai-readiness">AI update readiness</Link>
       </section>
     </div>
@@ -83,6 +85,7 @@ export async function startOffline() {
     { path: 'dev/gate/projects', element: <GateProjectsPage /> },
     { path: 'dev/gate/project-eligibility', element: <ProjectEligibilityPage /> },
     { path: 'dev/tct/tech-to-enterprise', element: <TctReportingPage /> },
+    { path: 'dev/tct/domains', element: <TctDomainsPage /> },
     { path: 'dev/tct/ai-readiness', element: <Br55ReadinessPage /> },
     { path: 'dev/br/gate', element: <BrTrackerPage key="gate" tracker={BR_TRACKERS.gate} /> },
     { path: 'dev/br/tct', element: <BrTrackerPage key="tct" tracker={BR_TRACKERS.tct} /> },

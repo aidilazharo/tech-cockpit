@@ -1,0 +1,66 @@
+import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { z } from 'zod'
+import { useMe } from '../../auth/use-me'
+import { Button, Dialog, PageMessage, Tag, TextField, Textarea } from '../../components/qi'
+import { api } from '../../lib/api'
+import { BR_CHANGE_CLASS } from '../traceability/br-change'
+import { useTraceStore } from '../traceability/trace-store'
+import { useTctReportingContext } from './reporting-context'
+import { ReportingFilters, contextAvailable } from './ReportingFilters'
+import { OptionsSchema, type ReportingOptions } from './tct-reporting.schemas'
+import { DOMAIN_FIELDS, DOMAINS, emptyMetrics, isDomain, validInput, type Domain, type DomainReport, type Metrics, type ReportInput } from '../../../../NestJS_Backend/src/modules/tct/domain-reporting'
+import { syntheticReportingIdentityAllowed } from '../../../../NestJS_Backend/src/modules/tct/domain/synthetic-reporting-access'
+const PATH='/api/v1/dev/tct/domains'
+const KEY=['tct','domain-reports'] as const
+const ReportSchema=z.object({domain:z.string().refine(isDomain),year:z.string(),month:z.string(),revision:z.number().int().positive(),status:z.enum(['Draft','Submitted']),metrics:z.record(z.string(),z.number().nullable()),commentary:z.string(),actor:z.string(),updatedAt:z.iso.datetime()}).transform(row=>row as DomainReport)
+const ReportsSchema=z.object({items:z.array(ReportSchema)})
+const name=(domain:Domain)=>domain==='System Availability'?'Infrastructure Stability':domain
+const format=(value:number|null,label:string)=>value==null?'Not available':label.endsWith('(MYR)')?new Intl.NumberFormat('en-MY',{style:'currency',currency:'MYR'}).format(value):label.endsWith('(%)')?value.toFixed(2)+'%':value.toLocaleString('en-MY')
+function Fields({domain,metrics,update,disabled}:{domain:Domain;metrics:Metrics;update?:(key:string,value:number|null)=>void;disabled?:boolean}) {
+  return <div className="grid gap-3 md:grid-cols-2">{Object.entries(DOMAIN_FIELDS[domain]).map(([group,entries])=><section key={group} className="flex min-w-0 flex-col gap-2 rounded-card border border-divider-default p-3">
+    <h3 className="heading-4">{group}</h3>{Object.entries(entries).map(([key,label])=>update?<TextField key={key} label={label} type="number" value={metrics[key]==null?'':String(metrics[key])} onChange={event=>update(key,event.target.value===''?null:Number(event.target.value))} disabled={disabled}/>:<div key={key} className="flex flex-wrap justify-between gap-2 text-sm"><span>{label}</span><strong>{format(metrics[key],label)}</strong></div>)}
+  </section>)}</div>
+}
+function Domains({options,userId}:{options:ReportingOptions;userId:string}) {
+  const client=useQueryClient(), trace=useTraceStore(state=>state.enabled)
+  const [context,setContext]=useTctReportingContext(userId,options)
+  const {year,month}=context
+  const valid=contextAvailable(context,options)
+  const [editing,setEditing]=useState<ReportInput|null>(null)
+  const data=useQuery({queryKey:[...KEY,userId,year,month],enabled:valid,queryFn:()=>api(PATH+'?'+new URLSearchParams({year,month}),{schema:ReportsSchema})})
+  const save=useMutation({mutationFn:(input:ReportInput)=>api(PATH,{method:'PUT',body:input,schema:ReportSchema}),onSuccess:async(_result,input)=>{await client.invalidateQueries({queryKey:[...KEY,userId,input.year,input.month]});setEditing(null)}})
+  const close=()=>{if(!save.isPending){setEditing(null);save.reset()}}
+  const submit=(action:ReportInput['action'])=>{if(editing&&valid&&editing.year===year&&editing.month===month&&validInput({...editing,action}))save.mutate({...editing,action})}
+  return <>
+    <ReportingFilters options={options} context={context} onChange={setContext} disabled={!!editing}/>
+    <p className="text-sm text-text-subdued">Domain reports are month-based. Function selection is retained for Tech-to-Enterprise View only.</p>
+    {trace&&<div className="flex flex-wrap gap-2">{['BR-056','COC-2641','COC-2643'].map(id=><Tag key={id} className={BR_CHANGE_CLASS}>{id}</Tag>)}</div>}
+    {!valid&&<PageMessage variant="warning" title="Reset unavailable reporting selections"/>}
+    {valid&&data.isPending&&<p role="status">Loading domain reports…</p>}
+    {valid&&data.isError&&<PageMessage variant="error" title="Unable to load domain reports" action={<Button onClick={()=>void data.refetch()}>Retry</Button>}/>}
+    {valid&&data.isSuccess&&<div className="grid gap-4 xl:grid-cols-2">{DOMAINS.map(domain=>{
+      const versions=data.data.items.filter(row=>row.domain===domain).sort((a,b)=>b.revision-a.revision)
+      const current=versions[0],metrics=current?.metrics??emptyMetrics(domain)
+      return <article key={domain} className="flex min-w-0 flex-col gap-3 rounded-card border border-divider-default p-4" aria-label={name(domain)}>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="heading-3">{name(domain)}</h2><Tag>{current?.status??'No report'}</Tag><Button variant="secondary" disabled={!!editing||current?.status==='Submitted'} aria-label={'Edit '+name(domain)} onClick={()=>{save.reset();setEditing({domain,year,month,metrics:{...metrics},commentary:current?.commentary??'',revision:current?.revision??0,action:'save'})}}>Edit</Button></div>
+        <Fields domain={domain} metrics={metrics}/>
+        <p className="whitespace-pre-wrap break-words text-sm">{current?.commentary||'No commentary recorded.'}</p>
+        <p className="text-sm text-text-subdued">{current?'Synthetic manual input · revision '+current.revision+' · '+current.updatedAt:'No values recorded. No enterprise KPI source connected.'}</p>
+        {versions.length>0&&<details><summary>Version history ({versions.length})</summary>{versions.map(row=><section key={row.revision} className="my-2 rounded-card border border-divider-default p-2"><p>Revision {row.revision} · {row.status} · {row.updatedAt}</p><Fields domain={domain} metrics={row.metrics}/><p className="whitespace-pre-wrap">{row.commentary}</p></section>)}</details>}
+      </article>
+    })}</div>}
+    <Dialog open={!!editing} onClose={close} title={editing?'Edit '+name(editing.domain):'Edit domain'} description="Save synthetic monthly values or submit a complete report." actions={<><Button variant="secondary" onClick={close} disabled={save.isPending}>Cancel</Button><Button variant="secondary" disabled={!editing||!valid||!validInput({...editing,action:'save'})||save.isPending} onClick={()=>submit('save')}>Save Draft</Button><Button loading={save.isPending} disabled={!editing||!valid||!validInput({...editing,action:'submit'})||save.isPending} onClick={()=>submit('submit')}>Submit</Button></>}>
+    {editing&&<><Fields domain={editing.domain} metrics={editing.metrics} disabled={save.isPending} update={(key,value)=>setEditing(old=>old&&({...old,metrics:{...old.metrics,[key]:value}}))}/><Textarea label="Comments / Justification" value={editing.commentary} maxLength={10000} disabled={save.isPending} onChange={event=>setEditing(old=>old&&({...old,commentary:event.target.value}))}/><p className="text-sm">Synthetic submission requires all displayed numeric inputs. Drafts may retain missing values.</p></>}
+    {save.isError&&<PageMessage variant="error" title="Unable to save report. Cancel and reload if the record changed."/>}
+    </Dialog>
+  </>
+}
+export function TctDomainsPage() {
+  const me=useMe()
+  const authorized=!!me&&syntheticReportingIdentityAllowed({username:me.user.username,isExternal:me.user.isExternal,isSystemAdmin:me.isSystemAdmin,authMethod:me.authMethod})
+  const options=useQuery({queryKey:['tct','reporting-options'],enabled:authorized,queryFn:()=>api('/api/v1/dev/tct/commentary/options',{schema:OptionsSchema})})
+  if(!authorized)return <><h1 className="heading-1">Access denied</h1><PageMessage variant="warning" title="Synthetic administrator required"/></>
+  return <><h1 className="heading-1">Technology Domains</h1><PageMessage variant="informative" title="Synthetic data only. Production domain permissions and authoritative sources are not connected."/>
+    {options.isPending&&<p role="status">Loading reporting options…</p>}{options.isError&&<PageMessage variant="error" title="Reporting configuration unavailable"/>}{options.data&&me&&<Domains key={me.user.id} options={options.data} userId={me.user.id}/>}</>
+}

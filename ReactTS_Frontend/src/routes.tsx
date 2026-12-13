@@ -9,6 +9,7 @@ import { BR_TRACKERS } from "./features/traceability/br-change";
 import { BrTrackerPage } from "./features/traceability/BrTrackerPage";
 import { Br55ReadinessPage } from "./features/traceability/Br55ReadinessPage";
 import { TctReportingPage } from "./features/tct/TctReportingPage";
+import { TctDomainsPage } from "./features/tct/TctDomainsPage";
 import { GateProjectsPage } from "./features/gate/GateProjectsPage";
 import { ProjectEligibilityPage } from "./features/traceability/ProjectEligibilityPage";
 import { NotFoundPage } from "./features/not-found/NotFoundPage";
@@ -90,6 +91,11 @@ export const routes: RouteObject[] = [
             path: "dev/tct/tech-to-enterprise",
             handle: WIDE,
             element: <TctReportingPage />,
+          },
+          {
+            path: "dev/tct/domains",
+            handle: WIDE,
+            element: <TctDomainsPage />,
           },
           {
             path: "dev/tct/ai-readiness",

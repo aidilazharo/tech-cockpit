@@ -1,3 +1,4 @@
+import { overwriteAllowed } from './domain/br81-overwrite-policy.js';
 import { validNarrative } from './narrative.js';
 /** Synthetic monthly domain reports; no authoritative enterprise grants or data. */
 export const DOMAIN_FIELDS = {
@@ -23,7 +24,7 @@ export const DOMAIN_FIELDS = {
 export type Domain = keyof typeof DOMAIN_FIELDS;
 export const DOMAINS = Object.keys(DOMAIN_FIELDS) as Domain[];
 export type Metrics = Record<string, number | null>;
-export type DomainReport = { domain: Domain; year: string; month: string; revision: number; status: 'Draft' | 'Submitted' | 'Published' | 'Locked'; metrics: Metrics; commentary: string; actor: string; updatedAt: string; decision?: {action: string; reason: string; approvalRef: string} };
+export type DomainReport = { domain: Domain; year: string; month: string; revision: number; status: 'Draft' | 'Submitted' | 'Published' | 'Locked'; metrics: Metrics; commentary: string; actor: string; updatedAt: string; decision?: {action: string; reason: string; approvalRef?: string} };
 export type ReportInput = Pick<DomainReport, 'domain' | 'year' | 'month' | 'revision' | 'metrics' | 'commentary'> & { action: 'save' | 'submit' | 'publish' | 'lock' | 'reopen'; confirmed?: boolean; reason?: string; approvalRef?: string };
 export function isDomain(value: unknown): value is Domain { return typeof value === 'string' && Object.prototype.hasOwnProperty.call(DOMAIN_FIELDS, value); }
 export function fields(domain: Domain): [string,string][] { return Object.values(DOMAIN_FIELDS[domain]).flatMap(group => Object.entries(group)); }
@@ -32,12 +33,14 @@ export function validInput(value: unknown): value is ReportInput {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const v = value as ReportInput;
   const governance = ['publish','lock','reopen'].includes(v.action);
-  const expected = governance ? 'action,approvalRef,commentary,confirmed,domain,metrics,month,reason,revision,year' : 'action,commentary,domain,metrics,month,revision,year';
+  const replacement = !governance && v.revision > 0;
+  const expected = governance ? 'action,approvalRef,commentary,confirmed,domain,metrics,month,reason,revision,year' : replacement ? 'action,commentary,confirmed,domain,metrics,month,reason,revision,year' : 'action,commentary,domain,metrics,month,revision,year';
   if (Object.keys(v).sort().join(',') !== expected ||
       !isDomain(v.domain) || typeof v.year !== 'string' || !/^\d{4}$/.test(v.year) || typeof v.month !== 'string' || !/^(0[1-9]|1[0-2])$/.test(v.month) ||
       !Number.isSafeInteger(v.revision) || v.revision < 0 || typeof v.commentary !== 'string' || !validNarrative(v.commentary) ||
       !['save','submit','publish','lock','reopen'].includes(v.action) || !v.metrics || typeof v.metrics !== 'object' || Array.isArray(v.metrics)) return false;
   if (governance && (v.confirmed !== true || typeof v.reason !== 'string' || !v.reason.trim() || v.reason.length > 1000 || typeof v.approvalRef !== 'string' || !/^SYNTH-[A-Za-z0-9-]{1,80}$/.test(v.approvalRef))) return false;
+  if (replacement && (v.confirmed !== true || typeof v.reason !== 'string' || !v.reason.trim() || v.reason.length > 1000)) return false;
   const allowed = fields(v.domain);
   return Object.keys(v.metrics).length === allowed.length && allowed.every(([key,label]) => {
     if (!Object.prototype.hasOwnProperty.call(v.metrics,key)) return false;
@@ -56,6 +59,6 @@ export function nextReport(current: DomainReport | undefined, input: ReportInput
     if (current.commentary !== input.commentary || fields(current.domain).some(([key]) => input.metrics[key] !== current.metrics[key])) return null;
     return {...current, revision:current.revision+1, status:input.action==='publish'?'Published':input.action==='lock'?'Locked':'Draft', actor, updatedAt:now, decision:{action:input.action,reason:input.reason!.trim(),approvalRef:input.approvalRef!}};
   }
-  if (current && current.status !== 'Draft') return null;
-  return { domain: input.domain, year: input.year, month: input.month, revision: input.revision + 1, status: input.action === 'submit' ? 'Submitted' : 'Draft', metrics: {...input.metrics}, commentary: input.commentary, actor, updatedAt: now };
+  if (current && (current.status !== 'Draft' || !overwriteAllowed(true,false,String(input.revision),String(current.revision),input.confirmed===true,input.reason??'',true))) return null;
+  return { domain: input.domain, year: input.year, month: input.month, revision: input.revision + 1, status: input.action === 'submit' ? 'Submitted' : 'Draft', metrics: {...input.metrics}, commentary: input.commentary, actor, updatedAt: now, ...(current?{decision:{action:'replace-draft',reason:input.reason!.trim()}}:{}) };
 }

@@ -22,6 +22,10 @@
 
 - COC-2889/2891/2895/2900: append-only monthly versions, synthetic publication, locking and reopening with matching revision, explicit confirmation, reason and synthetic approval reference. The existing synthetic administrator simulates approval only; production approval authority is not inferred. Formal verification deferred.
 
+## Overwrite and recovery increment
+
+- COC-2895/2896: existing-version preview, explicit confirmation and mandatory change reason for every replacement of a stored Draft; prior versions are retained. Authorized domain editors may copy an earlier retained version into a new Draft, subject to the same guard. Locked records still require synthetic governance reopening. No approved automatic lock schedule supplied. Formal verification deferred.
+
 ## Completion status
 
 | Metric | Count |

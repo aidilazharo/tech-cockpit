@@ -9,7 +9,7 @@ describe('BR-056 synthetic domain reports',()=>{
     expect(nextReport(first,input,'synthetic',now)).toBeNull();
     expect(nextReport(first,{...input,revision:1,action:'submit'},'synthetic',now)).toBeNull();
     const complete=Object.fromEntries(Object.keys(input.metrics).map(key=>[key,1]));
-    const submitted=nextReport(first,{...input,revision:1,metrics:complete,action:'submit'},'synthetic',now)!;
+    const submitted=nextReport(first,{...input,revision:1,metrics:complete,action:'submit',reason:'Complete draft',confirmed:true},'synthetic',now)!;
     expect(submitted.status).toBe('Submitted');
     expect(nextReport(submitted,{...input,revision:2},'synthetic',now)).toBeNull();
   });
@@ -33,4 +33,12 @@ describe('BR-081 synthetic monthly governance',()=>{
     expect(reopened.metrics).toEqual(metrics);
     expect(submitted.status).toBe('Submitted');
   });
+});
+
+it('BR-081 requires preview revision, confirmation and reason on draft replacement',()=>{
+ const domain=DOMAINS[0],now='2026-12-13T00:00:00Z';const input:ReportInput={domain,year:'2026',month:'12',revision:0,metrics:emptyMetrics(domain),commentary:'Original',action:'save'};const prior=nextReport(undefined,input,'dev',now)!;
+ expect(nextReport(prior,{...input,revision:1,commentary:'Replacement'},'dev',now)).toBeNull();
+ expect(nextReport(prior,{...input,revision:1,commentary:'Replacement',confirmed:true,reason:''},'dev',now)).toBeNull();
+ const replaced=nextReport(prior,{...input,revision:1,commentary:'Replacement',confirmed:true,reason:'Correction'},'dev',now)!;
+ expect(replaced.decision?.reason).toBe('Correction');expect(prior.commentary).toBe('Original');
 });

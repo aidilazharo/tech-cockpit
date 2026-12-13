@@ -1,0 +1,1 @@
+import{I as e}from"./vendor-BC_rv2b1.js";function t(){let{t}=e();return{dash:e=>e??t(`common.none`),named:e=>e??t(`trm.unnamed`)}}export{t};

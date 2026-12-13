@@ -1,0 +1,1 @@
+import{g as e}from"./react-Bm34ZgbE.js";import{I as t}from"./vendor-BC_rv2b1.js";import{r as n}from"./qi-KAiSGC94.js";var r=e();function i({from:e=`approved`}){let{t:i}=t();return(0,r.jsx)(n,{tone:`attention`,children:i(e===`draft`?`sad.localAuth.draftFlag`:`sad.localAuth.flag`)})}export{i as t};

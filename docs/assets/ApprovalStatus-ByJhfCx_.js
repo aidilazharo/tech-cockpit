@@ -1,0 +1,1 @@
+import{g as e}from"./react-Bm34ZgbE.js";import{I as t}from"./vendor-BC_rv2b1.js";import{r as n}from"./qi-KAiSGC94.js";var r=e(),i={in_progress:`informative`,awaiting_info:`attention`,returned:`negative`,approved:`positive`,cancelled:`ended`};function a({status:e}){let{t:a}=t();return(0,r.jsx)(n,{tone:i[e],children:a(`approvals.status.${e}`)})}export{a as t};

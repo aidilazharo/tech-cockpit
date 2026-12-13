@@ -1,0 +1,1 @@
+import{I as e}from"./vendor-BC_rv2b1.js";function t(){let{t}=e();return{openCalendar:t(`dates.openCalendar`),previousMonth:t(`dates.previousMonth`),nextMonth:t(`dates.nextMonth`),invalid:t(`dates.invalid`),tooEarly:t(`dates.tooEarly`),tooLate:t(`dates.tooLate`)}}export{t};

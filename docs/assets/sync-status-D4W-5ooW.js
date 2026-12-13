@@ -1,0 +1,1 @@
+var e={receiving:`informative`,completed:`positive`,failed:`negative`,abandoned:`ended`};export{e as t};

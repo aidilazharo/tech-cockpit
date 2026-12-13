@@ -1,0 +1,1 @@
+var e={proposed:`informative`,approved:`positive`,in_progress:`informative`,completed:`positive`,cancelled:`ended`},t={proposed:`bg-data-visualisation-category-2`,approved:`bg-data-visualisation-category-4`,in_progress:`bg-data-visualisation-category-3`,completed:`bg-data-visualisation-positive`,cancelled:`bg-data-visualisation-neutral`};export{e as n,t};

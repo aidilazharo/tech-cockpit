@@ -4,6 +4,8 @@
 
 Development update: SQLite HTTP runtime and restricted auto-login are now present. The BR/JIRA development inventory toggle and read-only reference API expose the tracker and domain-source links; actual business UI/API mapping and verification remain pending. See [development traceability](../docs/development/br-jira-traceability.md).
 
+Development update: BR-058 / BR-059 introduce a persistent synthetic SQLite Technology New Initiative workflow at /dev/gate/projects, with owned list/read access, permanent project IDs, audit events and read-only submitted records. Other portfolio routes, Strategy Plan, full RBAC, later stages and production persistence remain pending. This is partial business functionality, not acceptance sign-off.
+
 Hosted Node 24 release validation has been configured; results must be verified for the current commit in GitHub Actions. SQLite fixture persistence tests have been expanded. No test gate is waived and no Jira items are marked complete.
 
 [SQLite development foundation and limitations](../docs/development/sqlite.md)

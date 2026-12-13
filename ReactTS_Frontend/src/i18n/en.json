@@ -229,7 +229,8 @@
     "sad": "Solution architecture documents",
     "apiInventory": "API inventory",
     "sadRetention": "Backup retention",
-    "sadDiagramDefaults": "SAD diagram defaults"
+    "sadDiagramDefaults": "SAD diagram defaults",
+    "gateProjects": "My Projects"
   },
   "forbidden": {
     "title": "You do not have access to this page",
@@ -1657,7 +1658,11 @@
       "underline": "Underline",
       "strike": "Strikethrough",
       "fontSize": "Font size",
-      "fontSizes": { "small": "Small", "normal": "Normal", "large": "Large" },
+      "fontSizes": {
+        "small": "Small",
+        "normal": "Normal",
+        "large": "Large"
+      },
       "table": "Table",
       "tableAddRow": "Add a row",
       "tableAddColumn": "Add a column",

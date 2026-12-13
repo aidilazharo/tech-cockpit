@@ -91,7 +91,7 @@ export async function prepareDevRuntimeSqlite(env: Env): Promise<void> {
     const version = await connection.execute<{ user_version: number }[]>('PRAGMA user_version');
     if (version[0]?.user_version === 1) await migrateGateSqlite(orm.em.fork());
     else if (version[0]?.user_version !== SCHEMA_VERSION) {
-      throw new Error('Unrecognized SQLite development database version; no automatic migration or reset');
+      throw new Error('Unrecognized SQLite development database version; no reset');
     }
     const integrity = await connection.execute<{ integrity_check: string }[]>('PRAGMA integrity_check');
     if (integrity[0]?.integrity_check !== 'ok') throw new Error('SQLite database failed integrity check');

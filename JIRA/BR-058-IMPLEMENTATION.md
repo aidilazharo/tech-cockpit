@@ -18,6 +18,12 @@
 - 3 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## Development update — functional SQLite project navigation
+
+- BR-058 / COC-2658, COC-2660: My Projects lists persisted synthetic projects, searches title/ID within the latest 100, and opens actual submitted read-only data via authenticated APIs. Existing AIA Qi shell/components retained; trace labels and API headers enabled.
+- BR-059 submission form and server storage are included. Recent-access/favorites, full sidebar tree, production role matrix, assignments, Strategy Plan master data, draft autosave and complete QA/UAT remain pending.
+- Local runtime HTTP tests and validation cases added; hosted results pending. All completion boxes remain unchanged.
+
 ## Completion status
 
 | Metric | Count |

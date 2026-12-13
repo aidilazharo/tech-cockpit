@@ -8,6 +8,7 @@ import { HomePage } from "./features/home/HomePage";
 import { BR_TRACKERS } from "./features/traceability/br-change";
 import { BrTrackerPage } from "./features/traceability/BrTrackerPage";
 import { Br55ReadinessPage } from "./features/traceability/Br55ReadinessPage";
+import { GateProjectsPage } from "./features/gate/GateProjectsPage";
 import { ProjectEligibilityPage } from "./features/traceability/ProjectEligibilityPage";
 import { NotFoundPage } from "./features/not-found/NotFoundPage";
 import {
@@ -75,6 +76,10 @@ export const routes: RouteObject[] = [
             path: BR_TRACKERS.tct.path.slice(1),
             handle: { brTracker: true },
             element: <BrTrackerPage key="tct" tracker={BR_TRACKERS.tct} />,
+          },
+          {
+            path: "dev/gate/projects",
+            element: <GateProjectsPage />,
           },
           {
             path: "dev/gate/project-eligibility",

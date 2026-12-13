@@ -61,6 +61,22 @@ describe('Local SQLite runtime', () => {
           .expect('X-BR-ID', 'BR-057').expect('X-JIRA-IDs', 'COC-2646').expect(200);
         expect(result.body.eligibility).toBe(expected);
       }
+      const projectPath = '/api/v1/dev/gate/projects';
+      const payload = { title: 'Synthetic request', overview: 'Development data only', portfolio: 'Technology', origin: 'New Initiative' };
+      await request(server).get(projectPath).set('Host', 'localhost:5173').expect(401);
+      const submit = () => request(server).post(projectPath).set('Host', 'localhost:5173').set('Origin', env.APP_BASE_URL).set('Cookie', cookies);
+      await submit().send({ ...payload, title: '' }).expect(400);
+      await submit().send({ ...payload, portfolio: 'Operations' }).expect(400);
+      await submit().send({ ...payload, origin: 'Strategy Plan Y2027' }).expect(400);
+      const first = await submit().send(payload).expect('X-BR-ID', 'BR-059').expect(201);
+      expect(first.body).toMatchObject({ title: payload.title, workflowStage: 'portfolioLead', projectStatus: 'Initiation & Planning' });
+      expect(first.body.id).toMatch(/^TECH-\d{4}-000001$/);
+      const second = await submit().send({ ...payload, title: 'Second request' }).expect(201);
+      expect(second.body.id).toMatch(/^TECH-\d{4}-000002$/);
+      const list = await request(server).get(projectPath).set('Host', 'localhost:5173').set('Cookie', cookies).expect('X-BR-ID', 'BR-058').expect(200);
+      expect(list.body.items.map((item: { id: string }) => item.id)).toEqual([second.body.id, first.body.id]);
+      await request(server).get(projectPath + '/' + first.body.id).set('Host', 'localhost:5173').set('Cookie', cookies).expect(200, first.body);
+      await request(server).get(projectPath + '/TECH-2000-999999').set('Host', 'localhost:5173').set('Cookie', cookies).expect(404);
       await request(server).get('/api/v1/me').set('Host', 'evil.example').set('Cookie', cookies).expect(403);
       await request(server).get('/api/v1/health').set('Host', 'localhost:3000').expect(200);
     } finally {

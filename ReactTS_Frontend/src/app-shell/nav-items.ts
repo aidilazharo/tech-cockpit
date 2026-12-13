@@ -63,6 +63,7 @@ export const NAV_SECTIONS: NavSection[] = [
     heading: 'nav.gateDevelopment',
     brChanged: true,
     items: [
+      { to: '/dev/gate/projects', label: 'nav.gateProjects', icon: PortfolioIcon, brChanged: true, devTrackerOnly: true, traceIds: ['BR-058', 'COC-2658', 'BR-059', 'COC-2666'] },
       { to: '/dev/gate/project-eligibility', label: 'nav.projectEligibilityPreview', icon: CheckIcon, brChanged: true, devTrackerOnly: true, traceIds: ['BR-057', 'COC-2646'] },
       { to: BR_TRACKERS.gate.path, label: BR_TRACKERS.gate.label, icon: PortfolioIcon, brChanged: true, devTrackerOnly: true, traceOnly: true },
     ],

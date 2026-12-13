@@ -178,7 +178,7 @@ instead of POSIX mode bits; the launcher restricts the new directory to
 the current user, SYSTEM and administrators. Do not move the database to
 a shared directory or use real data.
 
-Install Node.js 24 and Git for Windows. From the release checkout in
+Install Node.js 24 and Git for Windows. From the development checkout in
 PowerShell run in two terminals:
 
     powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\start-windows-dev.ps1 -Component backend

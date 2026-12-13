@@ -81,15 +81,18 @@ fi
 case "$mode" in
   prepare) local_config ;;
   backend)
+    node "$ROOT/install/check-development-branch.mjs"
     local_config
     build_backend
     exec node dist/main.js
     ;;
   frontend)
+    node "$ROOT/install/check-development-branch.mjs"
     install_frontend
     run_frontend
     ;;
   all)
+    node "$ROOT/install/check-development-branch.mjs"
     node "$ROOT/install/stop-local-servers.mjs"
     local_config
     build_backend

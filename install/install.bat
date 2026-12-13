@@ -23,6 +23,7 @@ set "NPM_CONFIG_OFFLINE=true"
 echo Offline npm mode: only cached packages will be used.
 
 :all
+node "%~dp0check-development-branch.mjs" || exit /b 1
 echo Checking for previous Tech Cockpit servers...
 node "%~dp0stop-local-servers.mjs"
 if errorlevel 1 (
@@ -76,6 +77,7 @@ call :localconfig
 exit /b %errorlevel%
 
 :backend
+node "%~dp0check-development-branch.mjs" || exit /b 1
 call :localconfig || exit /b 1
 cd /d "%~dp0..\NestJS_Backend" || exit /b 1
 call :dependencies nest || exit /b 1
@@ -85,6 +87,7 @@ node dist/main.js
 exit /b %errorlevel%
 
 :frontend
+node "%~dp0check-development-branch.mjs" || exit /b 1
 set "VITE_SQLITE_LOCAL_DEV=true"
 set "VITE_SQLITE_DEV_AUTO_LOGIN=true"
 cd /d "%~dp0..\ReactTS_Frontend" || exit /b 1

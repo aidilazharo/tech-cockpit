@@ -1,7 +1,26 @@
 # Tech Cockpit local development
 
 Requires Git and Node.js 24+ (including npm). Install these separately first.
-From the release checkout use the corresponding launcher:
+The native launchers target the `development` branch. For a new Git checkout:
+
+```sh
+git clone --branch development --single-branch https://github.com/aidilazharo/tech-cockpit.git
+cd tech-cockpit
+```
+
+For an existing checkout, stop running servers and preserve any local changes first:
+
+```sh
+git fetch origin development
+git switch development
+git pull --ff-only origin development
+```
+
+If the local branch does not yet exist, use `git switch -c development --track origin/development` instead of `git switch development`. For offline installation without Git metadata, extract the [development branch ZIP](https://github.com/aidilazharo/tech-cockpit/archive/refs/heads/development.zip) on an authorized machine; archive provenance cannot be verified by the launcher.
+
+The launchers check the current Git branch before starting either component and refuse other branches or detached HEADs. They do not switch branches, fetch, or pull automatically. Archives without Git metadata are allowed with a warning. The prepare, browser and diagnose commands remain available without a branch check because they do not start application code.
+
+From the development checkout use the corresponding launcher:
 
 | OS | Command from repository root |
 | --- | --- |
@@ -139,7 +158,7 @@ package tarballs and metadata in the npm cache. Package lifecycle scripts
 are not a network sandbox and may have their own network requirements.
 
 For a new Windows workstation, an authorized connected machine running the
-same release, Windows architecture and Node.js version can prepare a portable
+same development revision, Windows architecture and Node.js version can prepare a portable
 cache (use an empty/new cache folder):
 ```bat
 set "NPM_CONFIG_CACHE=C:\TechCockpit-npm-cache"

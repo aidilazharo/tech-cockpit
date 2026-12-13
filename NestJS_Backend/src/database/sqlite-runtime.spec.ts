@@ -60,7 +60,7 @@ describe('SQLite development HTTP application', () => {
       expect(trace.body.uiIntegrated).toBe(false);
       const br55 = await request(server).get('/api/v1/dev/traceability/BR-055').set('Cookie', cookies).expect(200);
       expect(br55.body.implementationLinks.find((item: { jiraId: string }) => item.jiraId === 'COC-2627')).toMatchObject({
-        status: 'domain-policy-only', preview: { uiPath: '/dev/br/tct/BR-055/readiness' },
+        status: 'domain-policy-only', preview: { uiPath: '/dev/tct/ai-readiness' },
       });
       expect(br55.body.implementationLinks.find((item: { jiraId: string }) => item.jiraId === 'COC-2629')).toMatchObject({
         status: 'pending', sourcePath: null, preview: null,

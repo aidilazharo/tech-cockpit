@@ -2,6 +2,8 @@ import { EntityManager as CoreEntityManager } from '@mikro-orm/core';
 import { EntityManager as PostgreSqlEntityManager } from '@mikro-orm/postgresql';
 import { Global, Module } from '@nestjs/common';
 import { SqliteDevLoginController } from '../modules/auth/sqlite-dev-login.controller.js';
+import { TctCommentaryController } from '../modules/tct/tct-commentary.controller.js';
+import { TctCommentaryService } from '../modules/tct/tct-commentary.service.js';
 import { GateProjectsController } from '../modules/gate/gate-projects.controller.js';
 import { GateProjectsService } from '../modules/gate/gate-projects.service.js';
 import { TraceabilityController } from '../modules/traceability/traceability.controller.js';
@@ -12,8 +14,8 @@ import { TraceabilityController } from '../modules/traceability/traceability.con
  */
 @Global()
 @Module({
-  controllers: [SqliteDevLoginController, TraceabilityController, GateProjectsController],
-  providers: [GateProjectsService, { provide: PostgreSqlEntityManager, useExisting: CoreEntityManager }],
+  controllers: [SqliteDevLoginController, TraceabilityController, GateProjectsController, TctCommentaryController],
+  providers: [GateProjectsService, TctCommentaryService, { provide: PostgreSqlEntityManager, useExisting: CoreEntityManager }],
   exports: [PostgreSqlEntityManager],
 })
 export class SqliteDevModule {}

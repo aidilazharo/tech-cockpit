@@ -77,6 +77,25 @@ describe('Local SQLite runtime', () => {
       expect(list.body.items.map((item: { id: string }) => item.id)).toEqual([second.body.id, first.body.id]);
       await request(server).get(projectPath + '/' + first.body.id).set('Host', 'localhost:5173').set('Cookie', cookies).expect(200, first.body);
       await request(server).get(projectPath + '/TECH-2000-999999').set('Host', 'localhost:5173').set('Cookie', cookies).expect(404);
+      const tctPath = '/api/v1/dev/tct/commentary';
+      const options = await request(server).get(tctPath + '/options').set('Host', 'localhost:5173').set('Cookie', cookies).expect(200);
+      expect(options.body.layout.map((group: { cards: unknown[] }) => group.cards.length)).toEqual([4, 5, 4, 4]);
+      const context = options.body.baseline;
+      const save = () => request(server).put(tctPath).set('Host', 'localhost:5173').set('Origin', env.APP_BASE_URL).set('Cookie', cookies);
+      const read = () => request(server).get(tctPath).set('Host', 'localhost:5173').set('Cookie', cookies);
+      await request(server).get(tctPath + '/options').set('Host', 'localhost:5173').expect(401);
+      await read().query(context).expect(200, { items: [] });
+      const input = { ...context, section: '1/5', card: 'investment', text: 'First note', revision: 0 };
+      await save().send({ ...input, card: 'unrecognized' }).expect(400);
+      await save().send({ ...input, section: '2/5', card: 'expense' }).expect(400);
+      await save().send(input).expect('X-BR-ID', 'BR-050').expect(200);
+      await save().send({ ...input, text: 'Stale edit' }).expect(409);
+      await save().send({ ...input, section: '3/5', card: 'customer', text: 'Independent note' }).expect(200);
+      await save().send({ ...input, revision: 1, text: 'Revised note' }).expect(200);
+      const saved = await read().query(context).expect(200);
+      expect(saved.body.items).toEqual(expect.arrayContaining([expect.objectContaining({ card: 'investment', text: 'Revised note', revision: 2 }), expect.objectContaining({ card: 'customer', text: 'Independent note', revision: 1 })]));
+      await read().query({ ...context, function: 'Technology' }).expect(200, { items: [] });
+      await read().query({ ...context, month: '13' }).expect(400);
       await request(server).get('/api/v1/me').set('Host', 'evil.example').set('Cookie', cookies).expect(403);
       await request(server).get('/api/v1/health').set('Host', 'localhost:3000').expect(200);
     } finally {

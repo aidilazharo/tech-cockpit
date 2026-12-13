@@ -38,7 +38,7 @@ function Domains({options,userId,capabilities}:{options:ReportingOptions;userId:
   const [editing,setEditing]=useState<ReportInput|null>(null)
   const [governance,setGovernance]=useState<{report:DomainReport;action:'publish'|'lock'|'reopen'|'restate';reason:string;approvalRef:string;confirmed:boolean}|null>(null)
   const data=useQuery({queryKey:[...KEY,userId,year,month],enabled:valid,queryFn:()=>api(PATH+'?'+new URLSearchParams({year,month}),{schema:ReportsSchema})})
-  const save=useMutation({mutationFn:(input:ReportInput)=>api(PATH,{method:'PUT',body:input,schema:ReportSchema}),onSuccess:async(_result,input)=>{await client.invalidateQueries({queryKey:[...KEY,userId,input.year,input.month]});setEditing(null);setGovernance(null)}})
+  const save=useMutation({mutationFn:(input:ReportInput)=>api(PATH,{method:'PUT',body:input,schema:ReportSchema}),onSuccess:async(_result,input)=>{await client.invalidateQueries({queryKey:[...KEY,userId,input.year,input.month]});await client.invalidateQueries({queryKey:['tct','published',userId]});setEditing(null);setGovernance(null)}})
   const close=()=>{if(!save.isPending){setEditing(null);save.reset()}}
   const submit=(action:ReportInput['action'])=>{if(editing&&valid&&editing.year===year&&editing.month===month&&validInput({...editing,action}))save.mutate({...editing,action})}
   return <>

@@ -18,6 +18,10 @@
 - 7 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## Dashboard role and published-only projection increment
+
+- COC-2823/2824/2825/2826: server-derived synthetic dashboard editor and ExCo roles, separate draft and published projections, role-restricted upload/manual/narrative and administrator-only governance actions. ExCo never receives draft commentary, raw uploads or workflow history. Browser fixture remains admin-only. No production permissions granted; formal verification deferred.
+
 ## Completion status
 
 | Metric | Count |

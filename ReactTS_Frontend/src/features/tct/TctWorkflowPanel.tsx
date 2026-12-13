@@ -15,12 +15,12 @@ function downloadErrors(issues:Issue[]){
  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
  const a=document.createElement('a');a.href=url;a.download='tct-validation-errors.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
-export function TctWorkflowPanel({context,userId,disabled}:{context:Context;userId:string;disabled?:boolean}){
+export function TctWorkflowPanel({context,userId,disabled,govern=false}:{context:Context;userId:string;disabled?:boolean;govern?:boolean}){
  const [category,setCategory]=useState<string>(CATEGORIES[0]),[csv,setCsv]=useState('label,value\n'),[label,setLabel]=useState(''),[value,setValue]=useState(''),[reason,setReason]=useState(''),[confirmed,setConfirmed]=useState(false),[issues,setIssues]=useState<Issue[]>([]),[notice,setNotice]=useState('')
  const [receipt,setReceipt]=useState<{id:string;filename:string}|null>(null),[reading,setReading]=useState(false)
  const client=useQueryClient(),key=['tct','workflow',userId,context],url=PATH+'?'+new URLSearchParams(context)
  const data=useQuery({queryKey:key,queryFn:()=>api<Snapshot>(url)})
- const save=useMutation({mutationFn:(command:Command)=>api<Snapshot>(url,{method:'PUT',body:command}),onSuccess:async()=>{setNotice('Synthetic reporting data saved.');setConfirmed(false);setReason('');await client.invalidateQueries({queryKey:key})},onError:error=>{if(error instanceof ApiError){const details=error.errors as (Issue&{path:string;message:string})[];setIssues(details.filter(i=>typeof i.row==='number'&&typeof i.field==='string'&&typeof i.value==='string'&&typeof i.reason==='string'))}}})
+ const save=useMutation({mutationFn:(command:Command)=>api<Snapshot>(url,{method:'PUT',body:command}),onSuccess:async()=>{setNotice('Synthetic reporting data saved.');setConfirmed(false);setReason('');await client.invalidateQueries({queryKey:key});await client.invalidateQueries({queryKey:['tct','published',userId]})},onError:error=>{if(error instanceof ApiError){const details=error.errors as (Issue&{path:string;message:string})[];setIssues(details.filter(i=>typeof i.row==='number'&&typeof i.field==='string'&&typeof i.value==='string'&&typeof i.reason==='string'))}}})
  const blocked=disabled||save.isPending||reading||!data.data
  function run(action:'upload'|'manual'){
   if(!data.data||blocked)return
@@ -42,9 +42,9 @@ export function TctWorkflowPanel({context,userId,disabled}:{context:Context;user
  <div className="flex flex-wrap gap-2"><Button disabled={blocked} onClick={()=>run('upload')}>Validate and save template</Button><Button variant="secondary" disabled={blocked} onClick={()=>run('manual')}>Save manual value</Button></div>
  {notice&&<p role="status">{notice}</p>}{issues.length>0&&<><Button variant="secondary" onClick={()=>downloadErrors(issues)}>Download validation errors</Button><ul>{issues.slice(0,10).map((i,k)=><li key={k}>Row {i.row} · {i.field}: {i.reason}</li>)}</ul></>}
  {save.isError&&<PageMessage variant="error" title="Reporting update rejected">{save.error.message}</PageMessage>}{data.isError&&<PageMessage variant="error" title="Reporting data unavailable"/>}
- {data.data&&<TctThresholdPanel snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}
- {data.data&&<TctPmoPanel snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}
- {data.data&&<TctSummaryControls snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}
+ {govern&&data.data&&<TctThresholdPanel snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}
+ {govern&&data.data&&<TctPmoPanel snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}
+ {govern&&data.data&&<TctSummaryControls snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}
  <h4 className="font-semibold">{category} — synthetic values (bar length = absolute magnitude)</h4>{records.map((row,i)=><div key={i} className="flex flex-col gap-1 text-sm"><div className="flex justify-between"><span>{row.label}</span><strong>{row.value}</strong></div><div className="h-2 bg-surface-default rounded"><div className="h-2 rounded bg-current" style={{width:(Math.abs(row.value)/max*100)+'%'}}/></div><span className="text-text-subdued">{row.source} · {row.recordedAt} · {row.actor}{row.receiptId&&' · '+row.filename+' · receipt '+row.receiptId+' · template row '+row.templateRow}</span></div>)}
  </section>
 }

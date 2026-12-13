@@ -1,10 +1,14 @@
 import { EntityManager } from '@mikro-orm/postgresql';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
-import { SQLITE_DEV_USERNAME } from '../../database/sqlite-runtime.js';
 import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
-import { syntheticReportingIdentityAllowed, syntheticReportingActionAllowed, type SyntheticReportingAction } from './domain/synthetic-reporting-access.js';
+import { dashboardRole, dashboardAllowed, principalDashboardIdentity, type DashboardAction } from './dashboard-access.js';
+import { TctDomainReport } from './tct-domain-report.entity.js';
+import { TctWorkflow } from './tct-workflow.entity.js';
+import type { DomainReport } from './domain-reporting.js';
+import type { Snapshot } from './reporting-workflow.js';
+import { publishedDashboard } from './published-dashboard.js';
 import { updateCommentary } from './domain/br50-commentary.js';
 import { isEditableCommentaryCard, isPerformanceCommentaryCard } from './tct-reporting-options.js';
 import { TctCommentary } from './tct-commentary.entity.js';
@@ -15,27 +19,27 @@ import { CommentaryInputSchema, commentaryKey, validContext, reportingOptions, t
 export class TctCommentaryService {
   constructor(private readonly em: EntityManager) {}
 
-  private async authorize(principal: Principal, action: SyntheticReportingAction) {
-    const identity = { username: principal.user.username, isExternal: principal.user.isExternal,
-      isSystemAdmin: principal.isSystemAdmin, authMethod: principal.auth.method };
-    if (!syntheticReportingIdentityAllowed(identity)) {
-      throw new ForbiddenException('Synthetic development administrator session required');
-    }
-    const user = await this.em.fork().findOne(User, { id: principal.user.id, username: SQLITE_DEV_USERNAME, status: 'active', isExternal: false });
-    if (!syntheticReportingActionAllowed(identity, action, !!user)) {
-      throw new ForbiddenException('Active synthetic staff account and reporting permission required');
-    }
+  private async authorize(principal: Principal, action: DashboardAction) {
+    if (!dashboardAllowed(dashboardRole(principalDashboardIdentity(principal)),action) ||
+      !await this.em.fork().findOne(User,{id:principal.user.id,username:principal.user.username,status:'active',isExternal:false})) throw new ForbiddenException('Active synthetic reporting assignment required');
   }
 
   async options(principal: Principal) {
-    await this.authorize(principal, 'read');
+    await this.authorize(principal, 'read-published');
     return reportingOptions();
   }
 
   async list(principal: Principal, context: ReportingContext) {
-    await this.authorize(principal, 'read');
+    await this.authorize(principal, 'read-draft');
     if (!validContext(context)) throw new BadRequestException('Unknown reporting context');
     return this.em.fork().find(TctCommentary, context);
+  }
+
+  async published(principal:Principal,context:ReportingContext){
+    await this.authorize(principal,'read-published');if(!validContext(context))throw new BadRequestException('Unknown reporting context');
+    const em=this.em.fork();const reports=context.function==='All'?(await em.find(TctDomainReport,{year:context.year,month:context.month})).map(r=>JSON.parse(r.payload) as DomainReport):[];
+    const workflow=await em.findOne(TctWorkflow,context,{orderBy:{revision:'desc'}});
+    return publishedDashboard(context,reports,workflow?JSON.parse(workflow.payload) as Snapshot:undefined);
   }
 
   async save(principal: Principal, input: CommentaryInput) {

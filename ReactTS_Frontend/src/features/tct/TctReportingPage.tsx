@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth/use-me'
 import { Button, Dialog, PageMessage, Tag } from '../../components/qi'
 import { api } from '../../lib/api'
-import { syntheticReportingIdentityAllowed } from '../../../../NestJS_Backend/src/modules/tct/domain/synthetic-reporting-access'
+import { dashboardRole, dashboardAllowed } from '../../../../NestJS_Backend/src/modules/tct/dashboard-access'
+import { TctPublishedView, TctPublishedSummary } from './TctPublishedView'
 import { BR_CHANGE_CLASS } from '../traceability/br-change'
 import { useTraceStore } from '../traceability/trace-store'
 import { NoteSchema, NotesSchema, OptionsSchema, type Context, type ReportingOptions } from './tct-reporting.schemas'
@@ -21,7 +22,7 @@ const PATH = '/api/v1/dev/tct/commentary'
 const KEY = ['tct', 'commentary'] as const
 type Editing = { context: Context; section: string; card: string; label: string; text: string; revision: number }
 
-function Dashboard({ options, userId }: { options: ReportingOptions; userId: string }) {
+function Dashboard({ options, userId, govern }: { options: ReportingOptions; userId: string; govern:boolean }) {
   const client = useQueryClient()
   const trace = useTraceStore(state => state.enabled)
   const [context, setContext] = useTctReportingContext(userId, options)
@@ -43,8 +44,8 @@ function Dashboard({ options, userId }: { options: ReportingOptions; userId: str
     const item = options.layout.find(item => item.section === section)!
     return <section key={section} className="flex min-w-0 flex-col gap-3">
       <h2 className="heading-3">{item.title}</h2>
-      {(section==='3/5'||section==='4/5')&&<TctSummaryPreview context={context} userId={userId} section={section}/>}
-      {section === '1/5' && <><TctUploadPanel key={JSON.stringify(context)} context={context} userId={userId} disabled={!!editing}/><TctWorkflowPanel key={'workflow'+JSON.stringify(context)} context={context} userId={userId} disabled={!!editing}/></>}
+      {(section==='3/5'||section==='4/5')&&(govern?<TctSummaryPreview context={context} userId={userId} section={section}/>:<TctPublishedSummary context={context} userId={userId} section={section}/>)}
+      {section === '1/5' && <><TctUploadPanel key={JSON.stringify(context)} context={context} userId={userId} disabled={!!editing}/><TctWorkflowPanel key={'workflow'+JSON.stringify(context)} context={context} userId={userId} disabled={!!editing} govern={govern}/></>}
       {trace && <div className="flex flex-wrap gap-2"><Tag className={BR_CHANGE_CLASS}>BR-074</Tag><Tag className={BR_CHANGE_CLASS}>COC-2809</Tag>{section === '2/5' && <><Tag className={BR_CHANGE_CLASS}>BR-052</Tag><Tag className={BR_CHANGE_CLASS}>COC-2602</Tag><Tag className={BR_CHANGE_CLASS}>COC-2604</Tag></>}{item.editable && <><Tag className={BR_CHANGE_CLASS}>BR-050</Tag><Tag className={BR_CHANGE_CLASS}>COC-2580</Tag></>}</div>}
       <div className={item.section === '1/5' ? 'grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4' : item.section === '2/5' ? 'grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5' : 'grid grid-cols-1 gap-2 sm:grid-cols-2'}>
         {item.cards.map(card => {
@@ -81,17 +82,15 @@ function Dashboard({ options, userId }: { options: ReportingOptions; userId: str
 
 export function TctReportingPage() {
   const me = useMe()
-  const authorized = me !== null && syntheticReportingIdentityAllowed({
-    username: me.user.username, isExternal: me.user.isExternal,
-    isSystemAdmin: me.isSystemAdmin, authMethod: me.authMethod,
-  })
-  const options = useQuery({ queryKey: ['tct', 'reporting-options'], queryFn: () => api(PATH + '/options', { schema: OptionsSchema }), enabled: authorized })
-  if (!authorized) return <><h1 className="heading-1">Access denied</h1><PageMessage variant="warning" title="Development administrator required" /></>
+  const role=me?dashboardRole({username:me.user.username,isExternal:me.user.isExternal,isSystemAdmin:me.isSystemAdmin,authMethod:me.authMethod,roles:me.roles}):'none'
+  const authorized=dashboardAllowed(role,'read-published')
+  const options = useQuery({ queryKey: ['tct', 'reporting-options',me?.user.id], queryFn: () => api(PATH + '/options', { schema: OptionsSchema }), enabled: authorized })
+  if (!authorized) return <><h1 className="heading-1">Access denied</h1><PageMessage variant="warning" title="Assigned synthetic reporting role required" /></>
   return <>
     <h1 className={'heading-1 ' + BR_CHANGE_CLASS}>Tech-to-Enterprise View</h1>
-    <PageMessage variant="informative" title="Development environment: synthetic commentary only." />
+    <PageMessage variant="informative" title={role==='exco'?'Synthetic published-only viewer. No official enterprise data.':'Development environment: synthetic commentary only.'} />
     {options.isPending && <p role="status">Loading reporting options…</p>}
     {options.isError && <PageMessage variant="error" title="Reporting configuration unavailable" action={<Button variant="tertiary" onClick={() => void options.refetch()}>Retry</Button>} />}
-    {options.data && me && <Dashboard key={me.user.id} userId={me.user.id} options={options.data} />}
+    {options.data&&me&&(role==='exco'?<TctPublishedView key={me.user.id} userId={me.user.id} options={options.data}/>:<Dashboard key={me.user.id} userId={me.user.id} options={options.data} govern={role==='admin'}/>)}
   </>
 }

@@ -27,6 +27,10 @@ export class TctCommentaryController {
     return options;
   }
 
+  @Get('published')
+  @Authenticated('Read only published synthetic reporting projections')
+  async published(@CurrentPrincipal() principal:Principal,@Query() query:unknown,@Res({passthrough:true}) res:Response){const parsed=ContextSchema.safeParse(query);if(!parsed.success)throw new BadRequestException('Invalid reporting context');trace(res,'BR-075, BR-078, BR-084','COC-2824, COC-2856, COC-2928');return this.commentary.published(principal,parsed.data);}
+
   @Get()
   @Authenticated('Read synthetic TCT commentary for selected reporting context')
   async list(@CurrentPrincipal() principal: Principal, @Query() query: unknown, @Res({ passthrough: true }) res: Response) {

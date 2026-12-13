@@ -4,7 +4,7 @@ import {BadRequestException,ForbiddenException,Injectable} from '@nestjs/common'
 import type {Principal} from '../access/principal.js';
 import {User} from '../identity/user.entity.js';
 import {AuditLog} from '../audit/audit-log.entity.js';
-import {syntheticReportingIdentityAllowed} from './domain/synthetic-reporting-access.js';
+import {dashboardAllowed,dashboardRole,principalDashboardIdentity} from './dashboard-access.js';
 import {TctUpload} from './tct-upload.entity.js';
 import {makeReceipt,type UploadInput,type UploadContext,type UploadReceipt} from './reporting-upload.js';
 import {validContext} from './tct-reporting-options.js';
@@ -13,8 +13,8 @@ function receipt(row:TctUpload):UploadReceipt{return {id:row.id,year:row.year,mo
 export class TctUploadService {
  constructor(private readonly em:EntityManager){}
  private async authorize(principal:Principal){
-  const {user,auth,isSystemAdmin}=principal;
-  if(!syntheticReportingIdentityAllowed({username:user.username,isExternal:user.isExternal,isSystemAdmin,authMethod:auth.method})||!await this.em.fork().findOne(User,{id:user.id,username:'sqlite-dev-admin',status:'active',isExternal:false}))throw new ForbiddenException('Active synthetic administrator required');
+  const {user}=principal;
+  if(!dashboardAllowed(dashboardRole(principalDashboardIdentity(principal)),'upload')||!await this.em.fork().findOne(User,{id:user.id,username:user.username,status:'active',isExternal:false}))throw new ForbiddenException('Active synthetic upload assignment required');
  }
  async list(principal:Principal,context:UploadContext){
   await this.authorize(principal);if(!validContext(context))throw new BadRequestException('Unknown reporting context');

@@ -6,6 +6,7 @@ import { evaluateMvp1aEligibility } from '../../../NestJS_Backend/src/modules/ga
 import { teamAssignmentReady } from '../../../NestJS_Backend/src/modules/gate/domain/br60-team-assignment'
 import { canPrepareAiUpdate } from '../../../NestJS_Backend/src/modules/tct/domain/br55-ai-update-readiness'
 import { z } from 'zod'
+import { publishedDashboard } from '../../../NestJS_Backend/src/modules/tct/published-dashboard'
 import { bindDomainRag } from '../../../NestJS_Backend/src/modules/tct/domain-rag'
 import { domainCapabilities } from '../../../NestJS_Backend/src/modules/tct/domain-access'
 import { workbookToCsv } from '../features/tct/xlsx-template'
@@ -124,6 +125,13 @@ function dispatch(db: Sqlite, path: string, init: RequestInit, verified?:Verifie
       db.run('INSERT INTO tct_workflow VALUES(?,?,?,?,?)',[...key,next.revision,JSON.stringify(next)])
       return response(next)
     } catch(err){if(err instanceof WorkflowError)return response({title:err.message,errors:workflowIssues(err)},400);throw err}
+  }
+  if (p === TCT + '/published' && method === 'GET') {
+    const context={year:url.searchParams.get('year')??'',month:url.searchParams.get('month')??'',function:url.searchParams.get('function')??''}
+    if(!validContext(context))return error(400,'Invalid reporting context')
+    const reports=context.function==='All'?rows(db,'SELECT payload FROM tct_domain_report WHERE year=? AND month=?',[context.year,context.month]).map(r=>JSON.parse(String(r.payload)) as DomainReport):[]
+    const workflow=rows(db,'SELECT payload FROM tct_workflow WHERE year=? AND month=? AND fn=? ORDER BY revision DESC LIMIT 1',[context.year,context.month,context.function])[0]
+    return response(publishedDashboard(context,reports,workflow?JSON.parse(String(workflow.payload)) as Snapshot:undefined))
   }
   if (p === TCT + '/options' && method === 'GET') return response(reportingOptions())
   if (p === TCT && (method === 'GET' || method === 'PUT')) {

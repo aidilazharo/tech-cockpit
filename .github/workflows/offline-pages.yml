@@ -1,0 +1,72 @@
+name: Offline SQLite Pages
+on:
+  workflow_dispatch:
+  push:
+    branches: [development]
+    paths:
+      - 'ReactTS_Frontend/**'
+      - 'NestJS_Backend/src/modules/gate/**'
+      - 'NestJS_Backend/src/modules/tct/**'
+      - 'NestJS_Backend/src/modules/traceability/**'
+      - 'scripts/build-offline-pages.mjs'
+      - '.github/workflows/offline-pages.yml'
+concurrency:
+  group: offline-pages-development
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/development'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: ReactTS_Frontend/package-lock.json
+      - name: Build existing React screens
+        working-directory: ReactTS_Frontend
+        run: |
+          npm ci
+          npm run typecheck
+          npx --no-install vite build --mode offline --base ./ --outDir ../docs/offline --emptyOutDir
+      - name: Bundle pinned SQLite WASM locally
+        run: |
+          npm pack sql.js@1.13.0 --pack-destination "$RUNNER_TEMP"
+          mkdir -p docs/offline/sqlite
+          tar -xzf "$RUNNER_TEMP/sql.js-1.13.0.tgz" -C docs/offline/sqlite --strip-components=2 package/dist/sql-wasm.js package/dist/sql-wasm.wasm
+          tar -xOf "$RUNNER_TEMP/sql.js-1.13.0.tgz" package/LICENSE > docs/offline/sqlite/LICENSE
+          node scripts/build-offline-pages.mjs docs/offline
+      - name: Verify output
+        run: |
+          test -s docs/offline/index.html
+          test -s docs/offline/sqlite/sql-wasm.wasm
+          test -s docs/offline/sw.js
+      - name: Save generated offline copy in development/docs
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f docs/offline
+          if ! git diff --cached --quiet; then
+            git commit -m "Build offline SQLite browser edition [skip ci]"
+            git push origin HEAD:development
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs/offline
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

@@ -113,7 +113,7 @@ export function TraceabilityPanel({ module, initialBr = 'BR-057' }: { module?: B
                       <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-divider-default pb-2">
                         <ImplementationId entry={entry} id={id} />
                         {target.status === 'partial-business-implementation' && <span className="text-sm text-text-subdued">Partial development implementation</span>}
-                        {target.preview && <a className={LINK_CLASS} href={target.preview.apiPath} target="_blank" rel="noreferrer">{target.status === 'partial-business-implementation' ? 'Read API (GET)' : 'Run API (GET)'}</a>}
+                        {target.preview && import.meta.env.MODE !== 'offline' && <a className={LINK_CLASS} href={target.preview.apiPath} target="_blank" rel="noreferrer">{target.status === 'partial-business-implementation' ? 'Read API (GET)' : 'Run API (GET)'}</a>}
                         {!target.preview && <span className="text-sm text-text-subdued">No integrated UI/API</span>}
                         {traceEnabled && <span className="break-all text-sm text-text-subdued">Requirements: <code>JIRA/{id.toLowerCase()}.md</code></span>}
                       </li>

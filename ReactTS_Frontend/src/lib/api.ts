@@ -44,8 +44,18 @@ export function onSessionEnded(listener: () => void): () => void {
   return () => sessionEndedListeners.delete(listener)
 }
 
+let offlineTransport: ((path: string, init: RequestInit) => Promise<Response>) | undefined
+
+/** Installed only by the separate synthetic offline entry point. */
+export function setOfflineTransport(transport: (path: string, init: RequestInit) => Promise<Response>): void {
+  if (import.meta.env.MODE !== 'offline') throw new Error('Offline transport is disabled in this build')
+  offlineTransport = transport
+}
+
 function send(path: string, init: RequestInit): Promise<Response> {
-  return fetch(path, { ...init, credentials: 'include', headers: { accept: 'application/json', ...init.headers } })
+  const transport = import.meta.env.MODE === 'offline' ? offlineTransport : fetch
+  if (!transport) return Promise.reject(new Error('Offline database is not ready'))
+  return transport(path, { ...init, credentials: 'include', headers: { accept: 'application/json', ...init.headers } })
     .then(response => {
       logApiTrace(path, init.method ?? 'GET', response)
       return response

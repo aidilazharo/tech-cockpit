@@ -40,7 +40,7 @@ export function Br55ReadinessPage() {
       <p className="text-text-subdued">Synthetic development policy preview. This executes the existing canPrepareAiUpdate function; it does not generate summaries, read PMO data, or modify reporting sections.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" onClick={() => void result.refetch()} loading={result.isFetching}>Run readiness checks</Button>
-        {traceEnabled && <a className="text-text-link underline" href={PATH} target="_blank" rel="noreferrer">Open API response (GET)</a>}
+        {traceEnabled && import.meta.env.MODE !== 'offline' && <a className="text-text-link underline" href={PATH} target="_blank" rel="noreferrer">Open API response (GET)</a>}
 
       </div>
       <p role="status" className="text-sm font-semibold">{traceEnabled ? 'API trace ON — console logging enabled' : 'API trace OFF — console logging disabled'}</p>

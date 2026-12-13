@@ -6,12 +6,12 @@ import { Button, Dropdown, PageMessage, Tag, Textarea, TextField } from '../../c
 import { api } from '../../lib/api'
 import { BR_CHANGE_CLASS, canViewBrTracker } from '../traceability/br-change'
 import { useTraceStore } from '../traceability/trace-store'
-import { GateProjectSchema, GateProjectsSchema, GateStaffSchema, type GateProject } from './gate-project.schemas'
+import { GateProjectSchema, GateProjectsSchema, GateStaffSchema, GateOptionsSchema, type GateProject } from './gate-project.schemas'
 
 const PATH = '/api/v1/dev/gate/projects'
 function useGateKey() { return ['gate', 'projects', useMe().user.id] as const }
 
-type InitiationDraft = { title: string; overview: string; portfolio: string }
+type InitiationDraft = { title: string; overview: string; portfolio: string; origin?: 'New Initiative' | 'Strategy Plan Y2027'; strategyProjectId?: string }
 type NavigationPrefs = { recent: string[]; favorites: string[]; collapsed: boolean }
 const emptyDraft: InitiationDraft = { title: '', overview: '', portfolio: 'Technology' }
 const emptyPrefs: NavigationPrefs = { recent: [], favorites: [], collapsed: false }
@@ -36,7 +36,7 @@ function isPrefs(value: unknown): value is NavigationPrefs {
   return typeof p.collapsed === 'boolean' && Array.isArray(p.recent) && p.recent.every(id => typeof id === 'string') &&
     Array.isArray(p.favorites) && p.favorites.every(id => typeof id === 'string')
 }
-const hasDraft = (draft: InitiationDraft) => !!(draft.title || draft.overview || draft.portfolio !== 'Technology')
+const hasDraft = (draft: InitiationDraft) => !!(draft.title || draft.overview || draft.portfolio !== 'Technology' || draft.origin === 'Strategy Plan Y2027')
 const STAGE_NAMES = ['Project Submission', 'Portfolio Lead Assignment', 'Project Team Assignment', 'Architecture Discovery Workshop', 'Draft Preparation', 'Project Approval', 'Financial Charge Code'] as const
 const PORTFOLIOS = ['Agency Distribution', 'Partnership Distribution', 'Corporate Solution', 'Health and Claims',
   'Marketing', 'Operations', 'Technology', 'Risk and Compliance', 'Finance and Actuarial'] as const
@@ -81,8 +81,9 @@ function ProjectReference({ project }: { project: GateProject }) {
   const [replacement, setReplacement] = useState('')
   const [staffSearch, setStaffSearch] = useState('')
   const canConfirm = project.canConfirmLead ?? true
+  const canReplace = project.canReplaceLead ?? project.portfolio === 'Technology'
   const canAssign = project.canAssignTeam ?? true
-  const candidates = useQuery({ queryKey: [...KEY, project.id, 'replacement-candidates'], queryFn: () => api(PATH + '/' + project.id + '/replacement-candidates', { schema: GateStaffSchema }), enabled: replaceMode && canConfirm && project.workflowStage === 'portfolioLead' })
+  const candidates = useQuery({ queryKey: [...KEY, project.id, 'replacement-candidates'], queryFn: () => api(PATH + '/' + project.id + '/replacement-candidates', { schema: GateStaffSchema }), enabled: replaceMode && canConfirm && canReplace && project.workflowStage === 'portfolioLead' })
   const replaceLead = useMutation({ mutationFn: () => api(PATH + '/' + project.id + '/replace-lead', { method: 'POST', schema: GateProjectSchema, body: { leadId: replacement } }), onSuccess: async updated => { setReplaceMode(false); client.setQueryData([...KEY, project.id], updated); await client.invalidateQueries({ queryKey: KEY }) } })
   const [referenceStage, setReferenceStage] = useState<number | null>(null)
   const currentStage = project.workflowStage === 'portfolioLead' ? 1 : project.workflowStage === 'projectTeam' ? 2 : 3
@@ -111,9 +112,9 @@ function ProjectReference({ project }: { project: GateProject }) {
     {!isReference && canConfirm && project.workflowStage === 'portfolioLead' && <section className="flex flex-col gap-3">
       <h3 className="heading-4">Portfolio Lead Assignment</h3>
       <Trace ids={['BR-060', 'COC-2675', 'COC-2677']} />
-      <Button loading={confirm.isPending} disabled={replaceLead.isPending} onClick={() => confirm.mutate()}>I will remain as Portfolio Lead</Button>
+      <Button loading={confirm.isPending} disabled={replaceLead.isPending} onClick={() => confirm.mutate()}>{project.portfolio === 'Technology' ? 'I will remain as Portfolio Lead' : 'Accept Portfolio Lead Assignment'}</Button>
       {confirm.isError && <PageMessage variant="error" title="Lead confirmation failed" />}
-      <Button variant="secondary" disabled={confirm.isPending || replaceLead.isPending} onClick={() => setReplaceMode(!replaceMode)} aria-expanded={replaceMode}>Assign another Portfolio Lead</Button>
+      {canReplace && <Button variant="secondary" disabled={confirm.isPending || replaceLead.isPending} onClick={() => setReplaceMode(!replaceMode)} aria-expanded={replaceMode}>Assign another Portfolio Lead</Button>}
       {replaceMode && <>
         <TextField label="Search active staff" value={staffSearch} onChange={e => setStaffSearch(e.target.value)} />
         <Dropdown label="Replacement Portfolio Lead" required value={replacement} options={(candidates.data?.items ?? []).filter(user => user.name.toLowerCase().includes(staffSearch.toLowerCase())).map(user => ({ value: user.id, label: user.name }))} onValueChange={setReplacement} disabled={!candidates.isSuccess || replaceLead.isPending} />
@@ -137,8 +138,14 @@ function ProjectSubmission({ draft, onDraft, saved, onSubmitted, onSubmitting }:
   const client = useQueryClient()
   const KEY = useGateKey()
   const { title, overview, portfolio } = draft
+  const options = useQuery({ queryKey: [...KEY, 'options'], queryFn: () => api(PATH + '/options', { schema: GateOptionsSchema }) })
+  const route = options.data?.portfolios.find(item => item.portfolio === portfolio)
+  const initiatives = route?.initiatives ?? []
+  const origin = initiatives.length && draft.origin === 'Strategy Plan Y2027' ? draft.origin : 'New Initiative'
+  const strategy = initiatives.find(item => item.id === draft.strategyProjectId)
+  const ready = !!title.trim() && !!overview.trim() && (route?.available ?? portfolio === 'Technology') && (origin === 'New Initiative' || !!strategy)
   const submit = useMutation({
-    mutationFn: () => api(PATH, { method: 'POST', schema: GateProjectSchema, body: { title, overview, portfolio, origin: 'New Initiative' } }),
+    mutationFn: () => api(PATH, { method: 'POST', schema: GateProjectSchema, body: { title, overview, portfolio, origin, ...(origin === 'Strategy Plan Y2027' && strategy ? { strategyProjectId: strategy.id } : {}) } }),
     onMutate: () => onSubmitting(true),
     onSuccess: async project => {
       onSubmitted(project.id)
@@ -146,17 +153,20 @@ function ProjectSubmission({ draft, onDraft, saved, onSubmitted, onSubmitting }:
     },
     onSettled: () => onSubmitting(false),
   })
-  return <form className="flex flex-col gap-4 rounded-card border border-divider-default p-4" onSubmit={event => { event.preventDefault(); if (title.trim() && overview.trim() && portfolio === 'Technology' && !submit.isPending) submit.mutate() }}>
+  return <form className="flex flex-col gap-4 rounded-card border border-divider-default p-4" onSubmit={event => { event.preventDefault(); if (ready && !submit.isPending) submit.mutate() }}>
     <h2 className="heading-3">Project Submission</h2>
     <Trace ids={['BR-059', 'COC-2666', 'COC-2669']} />
     <TextField label="Project Title" required maxLength={200} value={title} onChange={e => onDraft({ ...draft, title: e.target.value })} disabled={submit.isPending} />
-    <Dropdown label="Portfolio" value={portfolio} options={PORTFOLIOS.map(value => ({ value, label: value }))} onValueChange={value => onDraft({ ...draft, portfolio: value })} disabled={submit.isPending} required />
-    {portfolio !== 'Technology' && <PageMessage variant="warning" title="Portfolio Lead routing has not been configured for this portfolio." />}
+    <Dropdown label="Portfolio" value={portfolio} options={PORTFOLIOS.map(value => ({ value, label: value }))} onValueChange={value => onDraft({ ...draft, portfolio: value, origin: 'New Initiative', strategyProjectId: undefined })} disabled={submit.isPending} required />
+    {!(route?.available ?? portfolio === 'Technology') && <PageMessage variant="warning" title="Portfolio Lead routing has not been configured for this portfolio." />}
     <Textarea label="Project Overview" required maxLength={10000} value={overview} onChange={e => onDraft({ ...draft, overview: e.target.value })} disabled={submit.isPending} />
-    <TextField label="Initiative Origin" value="New Initiative" readOnly hint="Strategy Plan Y2027 is unavailable until approved portfolio mappings are configured." />
+    {route?.leadName && <p>Configured Portfolio Lead: {route.leadName} ({route.leadEmail})</p>}
+    {initiatives.length > 0 ? <Dropdown label="Initiative Origin" value={origin} options={['New Initiative', 'Strategy Plan Y2027'].map(value => ({ value, label: value }))} onValueChange={value => onDraft({ ...draft, origin: value === 'Strategy Plan Y2027' ? value : 'New Initiative', strategyProjectId: undefined })} disabled={submit.isPending} /> : <TextField label="Initiative Origin" value="New Initiative" readOnly hint="No verified Strategy Plan Y2027 options available." />}
+    {origin === 'Strategy Plan Y2027' && <Dropdown label="Strategy Plan project" required value={strategy?.id ?? ''} options={initiatives.map(item => ({ value: item.id, label: item.title }))} onValueChange={value => onDraft({ ...draft, strategyProjectId: value })} disabled={submit.isPending} />}
+    {options.isError && <PageMessage variant="warning" title="Configured initiation options could not be loaded" />}
     <p role="status" className="text-sm text-text-subdued">{hasDraft(draft) ? (saved ? 'Draft saved on this device' : 'Draft not saved: browser storage unavailable. Keep this page open.') : 'Start a project request'}</p>
     {submit.isError && <PageMessage variant="error" title="Project submission failed" />}
-    <div className="flex justify-end"><Button type="submit" loading={submit.isPending} disabled={!title.trim() || !overview.trim() || portfolio !== 'Technology'}>Submit Project Request</Button></div>
+    <div className="flex justify-end"><Button type="submit" loading={submit.isPending} disabled={!ready}>Submit Project Request</Button></div>
   </form>
 }
 

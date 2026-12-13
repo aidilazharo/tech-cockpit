@@ -35,6 +35,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
   const p = url.pathname, method = init.method ?? 'GET'
   const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined
   if (p === '/api/v1/me' && method === 'GET') return response(syntheticMe)
+  if (p === GATE + '/options' && method === 'GET') return response({ portfolios: ['Agency Distribution','Partnership Distribution','Corporate Solution','Health and Claims','Marketing','Operations','Technology','Risk and Compliance','Finance and Actuarial'].map(portfolio => ({ portfolio, available: portfolio === 'Technology', leadName: null, leadEmail: null, initiatives: [] })) })
   if (p === GATE && method === 'GET') return response({ items: rows(db, 'SELECT * FROM projects ORDER BY submittedAt DESC,id DESC LIMIT 100') })
   if (p === GATE && method === 'POST') {
     const input = submission.parse(body)

@@ -7,7 +7,7 @@ describe('BR-059 / COC-2666, COC-2669: initial Technology route', () => {
     expect(GateSubmissionSchema.parse({ ...input, title: ' Test ' }).title).toBe('Test');
   });
   it('rejects missing fields, unverified portfolios, unverified origins, and caller-supplied routing', () => {
-    for (const patch of [{ title: ' ' }, { overview: '' }, { portfolio: 'Operations' }, { origin: 'Strategy Plan Y2027' }, { proposedLeadId: 'another-user' }]) {
+    for (const patch of [{ title: ' ' }, { overview: '' }, { portfolio: 'Unknown portfolio' }, { origin: 'Strategy Plan Y2027' }, { proposedLeadId: 'another-user' }]) {
       expect(GateSubmissionSchema.safeParse({ ...input, ...patch }).success).toBe(false);
     }
   });

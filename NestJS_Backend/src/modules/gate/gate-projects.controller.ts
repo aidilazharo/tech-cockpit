@@ -11,10 +11,11 @@ import { GateProjectsService } from './gate-projects.service.js';
 function view(project: GateProject, principal: Principal) {
   const ownLead = project.proposedLeadId === principal.user.id;
   const pendingLead = project.workflowStage === 'portfolioLead';
-  const canConfirmLead = ownLead && pendingLead && project.initiatorId === principal.user.id;
+  const canConfirmLead = ownLead && pendingLead;
+  const canReplaceLead = canConfirmLead && project.portfolio === 'Technology' && project.initiatorId === principal.user.id;
   const canAssignTeam = ownLead && project.workflowStage === 'projectTeam';
   return { id: project.id, title: project.title, overview: project.overview, portfolio: project.portfolio,
-    origin: project.origin, submittedAt: project.submittedAt, projectStatus: project.projectStatus, workflowStage: project.workflowStage, workstreamLeadId: project.workstreamLeadId, productManagerId: project.productManagerId, canConfirmLead, canAssignTeam, leadIsInitiator: project.proposedLeadId === project.initiatorId };
+    origin: project.origin, strategyProjectId: project.strategyProjectId, submittedAt: project.submittedAt, projectStatus: project.projectStatus, workflowStage: project.workflowStage, workstreamLeadId: project.workstreamLeadId, productManagerId: project.productManagerId, canConfirmLead, canReplaceLead, canAssignTeam, leadIsInitiator: project.proposedLeadId === project.initiatorId };
 }
 function trace(response: Response, br: string, jira: string) {
   response.set('Cache-Control', 'no-store');
@@ -36,6 +37,13 @@ export class GateProjectsController {
     const projects = await this.projects.list(principal);
     trace(res, 'BR-058', 'COC-2658, COC-2660');
     return { items: projects.map(project => view(project, principal)) };
+  }
+
+  @Get('options')
+  @Authenticated('Read configured synthetic initiation options')
+  async options(@CurrentPrincipal() principal: Principal, @Res({ passthrough: true }) res: Response) {
+    trace(res, 'BR-059', 'COC-2665, COC-2666');
+    return this.projects.options(principal);
   }
 
   @Get(':id')

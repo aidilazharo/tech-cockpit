@@ -10,6 +10,7 @@ export const GateProjectSchema = defineEntity({
     overview: p.text(),
     portfolio: p.string().length(100),
     origin: p.string().length(100),
+    strategyProjectId: p.string().length(100).nullable(),
     initiatorId: p.uuid(),
     proposedLeadId: p.uuid(),
     workstreamLeadId: p.uuid().nullable(),

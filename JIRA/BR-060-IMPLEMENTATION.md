@@ -29,6 +29,11 @@
 - Synthetic participant list/read scope and session checks; real staff, live notifications, non-Technology routing and production RBAC remain pending. The browser edition returns no replacement candidates because it has no second authenticated session.
 - Local UI supports selection and explicit notification limitation; separate staff session provisioning and end-to-end verification remain outstanding. Regression cases prepared, not executed; no Jira checkbox changed.
 
+## Configured routing increment
+
+- COC-2674: route by explicit active synthetic staff ID, display configured lead on submission, allow the assigned lead to confirm and assign team. No real staff directory or delivery provider activated. Unconfigured routes fail closed. COC-2676 remains unresolved.
+- Browser edition retains single-session limitations; production access policy remains BR-072 work.
+
 ## Completion status
 
 | Metric | Count |

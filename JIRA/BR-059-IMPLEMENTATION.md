@@ -29,6 +29,12 @@
 
 - COC-2665 / COC-2668 / COC-2669: synthetic initiation autosave scoped to current user and site path; explicit discard confirmation; no project ID allocated until server submission. Browser storage only for this draft; server-side draft sync, non-Technology routing and verified Strategy Plan configuration still pending. Tests prepared, not executed.
 
+## Configuration-driven initiation increment
+
+- COC-2665 / COC-2666 / COC-2669: server validates configured portfolio routes and approved, verified Y2027 initiative identities; UI clears selection on portfolio change and hides unavailable choices. Nullable strategy identity persisted with additive v5 migration.
+- Configuration: GATE_SYNTHETIC_MASTER_JSON (routes: portfolio/staffId; initiatives: id/title/portfolioId/year/approved/mappingVerified). Empty config retains the existing Technology-only flow. No internal source rows or actual staff data published. COC-2667 reconciliation and master approval still outstanding. Browser single-session routes remain restricted.
+- Existing TECH IDs retained; new non-Technology submissions use PRJ-year-sequence. This is a technical namespace choice pending business review. Tests deferred.
+
 ## Completion status
 
 | Metric | Count |

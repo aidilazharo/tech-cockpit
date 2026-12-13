@@ -5,8 +5,9 @@ import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
 import { GateProject } from './gate-project.entity.js';
-import { GateSubmissionSchema, nextTechnologyProjectId, type GateSubmission, type GateTeam, type GateLead } from './gate-project.schemas.js';
+import { GateSubmissionSchema, nextGateProjectId, readGateMaster, PORTFOLIOS, type GateSubmission, type GateTeam, type GateLead } from './gate-project.schemas.js';
 
+import { eligibleInitiatives } from './domain/br59-strategy-origin.js';
 import { teamAssignmentReady } from './domain/br60-team-assignment.js';
 
 /** Only registered in the opt-in SQLite runtime. All access is scoped to synthetic project participants. */
@@ -26,6 +27,25 @@ export class GateProjectsService {
     return { $or: [{ initiatorId: id }, { proposedLeadId: id }, { workstreamLeadId: id }, { productManagerId: id }] };
   }
 
+  private master() {
+    try { return readGateMaster(process.env.GATE_SYNTHETIC_MASTER_JSON); }
+    catch { throw new ConflictException('Synthetic GATE master configuration is invalid'); }
+  }
+
+  async options(principal: Principal) {
+    await this.authorize(principal);
+    const master = this.master();
+    const active = await this.activeSyntheticStaff(this.em.fork());
+    return { portfolios: PORTFOLIOS.map(portfolio => {
+      const route = master.routes.find(row => row.portfolio === portfolio);
+      const lead = active.find(user => user.id === route?.staffId);
+      return { portfolio, available: portfolio === 'Technology' || !!lead,
+        leadName: lead ? (lead.firstName + ' ' + lead.lastName).trim() || lead.username : null,
+        leadEmail: lead?.email ?? null,
+        initiatives: eligibleInitiatives(portfolio, master.initiatives).map(row => ({ id: row.id, title: master.initiatives.find(item => item.id === row.id)!.title })) };
+    }) };
+  }
+
   async list(principal: Principal) {
     await this.authorize(principal);
     return this.em.fork().find(GateProject, this.scope(principal.user.id), { orderBy: { submittedAt: 'desc', id: 'desc' }, limit: 100 });
@@ -42,7 +62,7 @@ export class GateProjectsService {
     const project = await this.get(principal, id);
     if (project.proposedLeadId !== principal.user.id) throw new ForbiddenException('Only the proposed lead may confirm');
     await this.em.fork().transactional(async em => {
-      const count = await em.nativeUpdate(GateProject, { id, initiatorId: principal.user.id, proposedLeadId: principal.user.id, workflowStage: 'portfolioLead' }, { workflowStage: 'projectTeam' });
+      const count = await em.nativeUpdate(GateProject, { id, proposedLeadId: principal.user.id, workflowStage: 'portfolioLead' }, { workflowStage: 'projectTeam' });
       if (count !== 1) throw new ConflictException('Portfolio Lead assignment is no longer pending');
       em.create(AuditLog, { action: 'gate.lead.confirmed', actorUserId: principal.user.id, authMethod: principal.auth.method, sessionId: principal.auth.sessionId ?? null, resourceType: 'gate-project', resourceId: id,
         changes: { before: { workflowStage: 'portfolioLead' }, after: { workflowStage: 'projectTeam', leadId: principal.user.id } },
@@ -117,15 +137,21 @@ export class GateProjectsService {
     await this.authorize(principal);
     if (!principal.isSystemAdmin || principal.user.username !== SQLITE_DEV_USERNAME) throw new ForbiddenException('Synthetic initiation permission required');
     const input = GateSubmissionSchema.parse(body);
+    const master = this.master();
+    if (input.origin === 'Strategy Plan Y2027' && !eligibleInitiatives(input.portfolio, master.initiatives).some(row => row.id === input.strategyProjectId)) throw new BadRequestException('Strategy project is not approved for this portfolio');
     const now = new Date();
     const year = Number(new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' }).format(now));
     // The unique primary key protects against duplicate IDs even across concurrent writers.
     // A failed transaction allocates no project or audit event; the caller may retry.
     return this.em.fork().transactional(async em => {
-      const existing = await em.find(GateProject, { id: { $like: 'TECH-' + year + '-%' } });
-      const id = nextTechnologyProjectId(year, existing.map(project => project.id));
+      const route = master.routes.find(row => row.portfolio === input.portfolio);
+      const lead = input.portfolio === 'Technology' ? principal.user.id : (await this.activeSyntheticStaff(em)).find(user => user.id === route?.staffId)?.id;
+      if (!lead) throw new BadRequestException('No active configured Portfolio Lead');
+      const prefix = input.portfolio === 'Technology' ? 'TECH-' : 'PRJ-';
+      const existing = await em.find(GateProject, { id: { $like: prefix + year + '-%' } });
+      const id = nextGateProjectId(input.portfolio, year, existing.map(project => project.id));
       const project = em.create(GateProject, {
-        id, ...input, initiatorId: principal.user.id, proposedLeadId: principal.user.id,
+        id, ...input, strategyProjectId: input.strategyProjectId ?? null, initiatorId: principal.user.id, proposedLeadId: lead,
         workstreamLeadId: null, productManagerId: null,
         submittedAt: now.toISOString(), projectStatus: 'Initiation & Planning', workflowStage: 'portfolioLead',
       });
@@ -133,7 +159,7 @@ export class GateProjectsService {
         action: 'gate.project.submitted', actorUserId: principal.user.id, authMethod: principal.auth.method,
         sessionId: principal.auth.sessionId ?? null, resourceType: 'gate-project', resourceId: id,
         changes: { before: null, after: { projectStatus: project.projectStatus, workflowStage: project.workflowStage, portfolio: project.portfolio, proposedLeadId: project.proposedLeadId } },
-        metadata: { br: 'BR-059', jira: ['COC-2666', 'COC-2669'] },
+        metadata: { br: 'BR-059', jira: ['COC-2666', 'COC-2669'], strategyProjectId: input.strategyProjectId ?? null, intendedLeadId: lead, notificationStatus: 'not-sent-development-only' },
       });
       try {
         await em.flush();

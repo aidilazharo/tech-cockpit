@@ -9,6 +9,15 @@
 - Initial tracker snapshot: 2026-12-13
 - Delivery readiness: Unverified — review source requirements and dependencies before implementation.
 
+
+## Development update — 2026-12-13
+
+- Initial domain slice: Select up to three recent authorized project IDs, without duplicates; input ordered most recent first.
+- Jira references: COC-2655, COC-2657, COC-2658.
+- [Policy](../NestJS_Backend/src/modules/gate/domain/br58-recent-projects.ts) · [Unit test cases](../NestJS_Backend/src/modules/gate/domain/br58-recent-projects.spec.ts).
+- 3 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
+- No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
+
 ## Completion status
 
 | Metric | Count |

@@ -180,7 +180,10 @@ describe("PMO policy preview", () => {
   it("shows identifiers only while tracing is on and calls the eligibility API", async () => {
     const mock = mockApi();
     mock.on("GET /api/v1/me/notifications/unread-count", json(200, { unread: 0 }));
-    mock.on("GET /api/v1/dev/traceability/BR-057/eligibility?totalMyr=249999.99", json(200, { eligibility: "eligible", totalMyr: "249999.99" }));
+    mock.on("GET /api/v1/dev/traceability/BR-057/eligibility", call => {
+      expect(call.path).toBe("/api/v1/dev/traceability/BR-057/eligibility?totalMyr=249999.99");
+      return json(200, { eligibility: "eligible", totalMyr: "249999.99" });
+    });
     signInWith([], { username: "sqlite-dev-admin" });
     const me = useAuthStore.getState().me!;
     useAuthStore.setState({ me: { ...me, isSystemAdmin: true } });

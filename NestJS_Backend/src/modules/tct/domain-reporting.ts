@@ -1,3 +1,4 @@
+import { validNarrative } from './narrative.js';
 /** Synthetic monthly domain reports; no authoritative enterprise grants or data. */
 export const DOMAIN_FIELDS = {
   'Portfolio Management Office': {
@@ -34,7 +35,7 @@ export function validInput(value: unknown): value is ReportInput {
   const expected = governance ? 'action,approvalRef,commentary,confirmed,domain,metrics,month,reason,revision,year' : 'action,commentary,domain,metrics,month,revision,year';
   if (Object.keys(v).sort().join(',') !== expected ||
       !isDomain(v.domain) || typeof v.year !== 'string' || !/^\d{4}$/.test(v.year) || typeof v.month !== 'string' || !/^(0[1-9]|1[0-2])$/.test(v.month) ||
-      !Number.isSafeInteger(v.revision) || v.revision < 0 || typeof v.commentary !== 'string' || v.commentary.length > 10000 ||
+      !Number.isSafeInteger(v.revision) || v.revision < 0 || typeof v.commentary !== 'string' || !validNarrative(v.commentary) ||
       !['save','submit','publish','lock','reopen'].includes(v.action) || !v.metrics || typeof v.metrics !== 'object' || Array.isArray(v.metrics)) return false;
   if (governance && (v.confirmed !== true || typeof v.reason !== 'string' || !v.reason.trim() || v.reason.length > 1000 || typeof v.approvalRef !== 'string' || !/^SYNTH-[A-Za-z0-9-]{1,80}$/.test(v.approvalRef))) return false;
   const allowed = fields(v.domain);

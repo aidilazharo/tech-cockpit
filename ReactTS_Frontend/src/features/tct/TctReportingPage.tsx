@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { isPerformanceCommentaryCard } from '../../../../NestJS_Backend/src/modules/tct/tct-reporting-options'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMe } from '../../auth/use-me'
-import { Button, Dialog, PageMessage, Tag, Textarea } from '../../components/qi'
+import { Button, Dialog, PageMessage, Tag } from '../../components/qi'
 import { api } from '../../lib/api'
 import { syntheticReportingIdentityAllowed } from '../../../../NestJS_Backend/src/modules/tct/domain/synthetic-reporting-access'
 import { BR_CHANGE_CLASS } from '../traceability/br-change'
@@ -11,6 +11,7 @@ import { NoteSchema, NotesSchema, OptionsSchema, type Context, type ReportingOpt
 
 import { ReportingFilters, contextAvailable } from './ReportingFilters'
 import { useTctReportingContext } from './reporting-context'
+import { TctNarrativeEditor, TctNarrativeView } from './TctNarrative'
 
 const PATH = '/api/v1/dev/tct/commentary'
 const KEY = ['tct', 'commentary'] as const
@@ -47,7 +48,7 @@ function Dashboard({ options, userId }: { options: ReportingOptions; userId: str
             <h3 className="break-words text-sm font-semibold">{card.label}</h3>
             {section === '1/5' && <p className="text-sm text-text-subdued">KPI data unavailable</p>}
             {section === '2/5' && !editablePerformance ? <p className="text-sm text-text-subdued">{card.id === 'expense' ? 'Actual: awaiting verified Expense Ratio result' : 'Target / Actual: not available'}</p> :
-              <><p className="min-h-12 whitespace-pre-wrap break-words text-sm">{note?.text || 'No commentary recorded.'}</p>
+              <><TctNarrativeView value={note?.text ?? ''}/>
                 <Button variant="tertiary" size="md" aria-label={'Edit ' + card.label} disabled={!data.isSuccess || !!editing || mutation.isPending} onClick={() => { mutation.reset(); setEditing({ context: { ...context }, section, card: card.id, label: card.label, text: note?.text ?? '', revision: note?.revision ?? 0 }) }}>Edit</Button></>}
           </article>
         })}
@@ -66,7 +67,7 @@ function Dashboard({ options, userId }: { options: ReportingOptions; userId: str
     </div>}
     <Dialog open={editing !== null} onClose={close} title={'Edit ' + (editing?.label ?? 'commentary')} description="Only the selected card and reporting context will change."
       actions={<><Button variant="secondary" onClick={close} disabled={mutation.isPending}>Cancel</Button><Button loading={mutation.isPending} disabled={!editing || !contextAvailable(editing.context, options)} onClick={() => { if (editing && contextAvailable(editing.context, options)) mutation.mutate(editing) }}>Save</Button></>}>
-      {editing && <Textarea label="Commentary" value={editing.text} maxLength={10000} disabled={mutation.isPending} onChange={event => setEditing({ ...editing, text: event.target.value })} />}
+      {editing && <TctNarrativeEditor label="Commentary" value={editing.text} disabled={mutation.isPending} onChange={text => setEditing({ ...editing, text })}/>}
       {mutation.isError && <PageMessage variant="error" title="Commentary not saved">The record may have changed. Cancel, reload, and try again.</PageMessage>}
     </Dialog>
   </>

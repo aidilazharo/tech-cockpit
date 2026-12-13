@@ -16,6 +16,12 @@ echo Usage: install.bat [backend^|frontend^|prepare]
 exit /b 1
 
 :all
+node "%~dp0wait-for-local.mjs" ports
+if errorlevel 1 (
+    echo Close existing Tech Cockpit or preview server windows before restarting.
+    pause
+    exit /b 1
+)
 echo [1/3] Starting backend and checking SQLite health...
 start "Tech Cockpit Backend" "%ComSpec%" /d /k call "%~f0" backend
 node "%~dp0wait-for-local.mjs" backend
@@ -33,8 +39,13 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-echo [3/3] Both servers ready. Resetting localhost browser cache and opening application...
-start "" "http://localhost:5173/__techcockpit_reset?run=%RANDOM%-%RANDOM%"
+echo [3/3] Real SQLite session verified. Opening a clean browser profile...
+node "%~dp0open-clean-browser.mjs"
+if errorlevel 1 (
+    echo Browser launch failed. Inspect the message above.
+    pause
+    exit /b 1
+)
 exit /b 0
 
 :prepare

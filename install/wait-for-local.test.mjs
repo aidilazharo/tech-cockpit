@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { backendReady, localReady, windowsReady, waitForLocal } from './wait-for-local.mjs';
+import { backendReady, localReady, windowsReady, sqliteSessionReady, waitForLocal } from './wait-for-local.mjs';
 
 test('only accepts healthy SQLite API and a successful HTML page', async () => {
   const check = (health, page) => localReady(async url => url.endsWith('/health') ? health : page);
@@ -35,6 +35,10 @@ test('Windows launch refuses an old preview without the scoped reset handler', a
   const check = reset => windowsReady(async url => {
     if (url.endsWith('/health')) return Response.json({ status: 'ok', database: 'up' });
     if (url.includes('/__techcockpit_reset?')) return reset;
+    if (url.endsWith('/auto-login')) return new Response(null, { status: 204, headers: { 'Set-Cookie': 'tc_access=test; HttpOnly' } });
+    if (url.endsWith('/me')) return Response.json({ user: { username: 'sqlite-dev-admin' }, isSystemAdmin: true });
+    if (url.endsWith('/traceability')) return Response.json({ items: [{ brId: 'BR-055' }] });
+    if (url.endsWith('/logout')) return new Response(null, { status: 204 });
     return new Response('<html></html>', { headers: { 'content-type': 'text/html' } });
   });
   assert.equal(await check(new Response('<html>old preview</html>')), false);
@@ -42,4 +46,23 @@ test('Windows launch refuses an old preview without the scoped reset handler', a
   assert.equal(await check(new Response('reset', { headers: {
     'X-TechCockpit-Local-Reset': '1', 'Clear-Site-Data': '"cache", "storage"',
   } })), true);
+});
+
+test('session readiness rejects mock users and verifies the actual BR catalogue', async () => {
+  const check = (username, items) => sqliteSessionReady(async (url, opts) => {
+    if (url.endsWith('/auto-login')) {
+      assert.equal(opts.method, 'POST');
+      return new Response(null, { status: 204, headers: { 'Set-Cookie': 'tc_access=test; HttpOnly' } });
+    }
+    if (url.endsWith('/me')) {
+      assert.equal(opts.headers.Cookie, 'tc_access=test');
+      return Response.json({ user: { username }, isSystemAdmin: true });
+    }
+    if (url.endsWith('/traceability')) return Response.json({ items });
+    if (url.endsWith('/logout')) return new Response(null, { status: 204 });
+    throw Error('unexpected endpoint');
+  });
+  assert.equal(await check('mock-user', [{ brId: 'BR-055' }]), false);
+  assert.equal(await check('sqlite-dev-admin', []), false);
+  assert.equal(await check('sqlite-dev-admin', [{ brId: 'BR-055' }]), true);
 });

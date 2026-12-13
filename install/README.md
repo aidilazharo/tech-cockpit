@@ -50,3 +50,19 @@ Cookies, SQLite files, other origins and the deployed server are not cleared.
 If an old service worker intercepts even the reset navigation, close existing
 localhost tabs, manually unregister it in Chrome DevTools > Application >
 Service Workers, clear site data for localhost and rerun the installer.
+
+## Persistent mock preview protection (Windows)
+
+Before starting, the installer refuses occupied ports 3000 and 5173 (both
+IPv4 and IPv6); close the old server rather than forcibly killing unknown
+processes. After the health and reset checks it issues a temporary local
+session, verifies the actual sqlite-dev-admin identity and BR catalogue,
+and logs the temporary session out. It never prints session cookies.
+It then launches Chrome (or Edge if Chrome is not installed) with a fresh
+dedicated user-data directory and extensions disabled. Normal browser data,
+tabs, certificates and cookies remain untouched. Every launch creates a new
+profile beneath the private local-dev/browser-profiles folder. Old profiles
+can be removed manually when those browser windows are closed. The new
+window uses the same localhost URL and SQLite database. Browser policies may
+still affect managed computers; this is not a guarantee against enterprise
+browser configuration. The normal profile may continue showing its old preview.

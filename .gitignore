@@ -46,3 +46,6 @@ docs/template/bizcase/
 /apm/
 .ai-coauthor-hooks/prepare-commit-msg
 .ai-coauthor-hooks/post-commit
+
+# Isolated SQLite development databases and their sidecars (synthetic data only).
+/NestJS_Backend/.dev-sqlite/

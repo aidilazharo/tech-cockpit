@@ -33,7 +33,7 @@ export class TctDomainReportService {
         if (!after) throw new ConflictException('Report changed or submitted; reload before editing');
         const id = [after.domain,after.year,after.month,after.revision].join('|');
         em.create(TctDomainReport,{id,...key,revision:after.revision,payload:JSON.stringify(after)});
-        em.create(AuditLog,{action:'tct.domain.'+input.action,actorUserId:principal.user.id,authMethod:principal.auth.method,sessionId:principal.auth.sessionId??null,resourceType:'tct-domain-report',resourceId:id.slice(0,100),changes:{before:before??null,after},metadata:{br:'BR-056',jira:['COC-2641','COC-2643'],synthetic:true}});
+        em.create(AuditLog,{action:'tct.domain.'+input.action,actorUserId:principal.user.id,authMethod:principal.auth.method,sessionId:principal.auth.sessionId??null,resourceType:'tct-domain-report',resourceId:id.slice(0,100),changes:{before:before??null,after},metadata:{br:'BR-081',jira:['COC-2889','COC-2891','COC-2895','COC-2900'],synthetic:true}});
         await em.flush();
         return after;
       });

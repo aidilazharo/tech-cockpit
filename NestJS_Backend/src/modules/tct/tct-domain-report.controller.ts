@@ -25,7 +25,7 @@ export class TctDomainReportController {
   @Put()
   @Authenticated('Save synthetic domain report version')
   async save(@CurrentPrincipal() principal:Principal,@ZodBody(Input) input:ReportInput,@Res({passthrough:true}) res:Response) {
-    res.set('Cache-Control','no-store'); res.set('X-BR-ID','BR-056'); res.set('X-JIRA-IDs','COC-2641, COC-2643');
+    res.set('Cache-Control','no-store'); res.set('X-BR-ID','BR-056, BR-081'); res.set('X-JIRA-IDs','COC-2641, COC-2643, COC-2889, COC-2891, COC-2895, COC-2900');
     return this.reports.save(principal,input);
   }
 }

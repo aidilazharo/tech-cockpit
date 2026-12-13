@@ -13,7 +13,7 @@ import { DOMAIN_FIELDS, DOMAINS, emptyMetrics, isDomain, validInput, type Domain
 import { syntheticReportingIdentityAllowed } from '../../../../NestJS_Backend/src/modules/tct/domain/synthetic-reporting-access'
 const PATH='/api/v1/dev/tct/domains'
 const KEY=['tct','domain-reports'] as const
-const ReportSchema=z.object({domain:z.string().refine(isDomain),year:z.string(),month:z.string(),revision:z.number().int().positive(),status:z.enum(['Draft','Submitted']),metrics:z.record(z.string(),z.number().nullable()),commentary:z.string(),actor:z.string(),updatedAt:z.iso.datetime()}).transform(row=>row as DomainReport)
+const ReportSchema=z.object({domain:z.string().refine(isDomain),year:z.string(),month:z.string(),revision:z.number().int().positive(),status:z.enum(['Draft','Submitted','Published','Locked']),metrics:z.record(z.string(),z.number().nullable()),commentary:z.string(),actor:z.string(),updatedAt:z.iso.datetime(),decision:z.object({action:z.string(),reason:z.string(),approvalRef:z.string()}).optional()}).transform(row=>row as DomainReport)
 const ReportsSchema=z.object({items:z.array(ReportSchema)})
 const name=(domain:Domain)=>domain==='System Availability'?'Infrastructure Stability':domain
 const format=(value:number|null,label:string)=>value==null?'Not available':label.endsWith('(MYR)')?new Intl.NumberFormat('en-MY',{style:'currency',currency:'MYR'}).format(value):label.endsWith('(%)')?value.toFixed(2)+'%':value.toLocaleString('en-MY')
@@ -28,14 +28,15 @@ function Domains({options,userId}:{options:ReportingOptions;userId:string}) {
   const {year,month}=context
   const valid=contextAvailable(context,options)
   const [editing,setEditing]=useState<ReportInput|null>(null)
+  const [governance,setGovernance]=useState<{report:DomainReport;action:'publish'|'lock'|'reopen';reason:string;approvalRef:string;confirmed:boolean}|null>(null)
   const data=useQuery({queryKey:[...KEY,userId,year,month],enabled:valid,queryFn:()=>api(PATH+'?'+new URLSearchParams({year,month}),{schema:ReportsSchema})})
-  const save=useMutation({mutationFn:(input:ReportInput)=>api(PATH,{method:'PUT',body:input,schema:ReportSchema}),onSuccess:async(_result,input)=>{await client.invalidateQueries({queryKey:[...KEY,userId,input.year,input.month]});setEditing(null)}})
+  const save=useMutation({mutationFn:(input:ReportInput)=>api(PATH,{method:'PUT',body:input,schema:ReportSchema}),onSuccess:async(_result,input)=>{await client.invalidateQueries({queryKey:[...KEY,userId,input.year,input.month]});setEditing(null);setGovernance(null)}})
   const close=()=>{if(!save.isPending){setEditing(null);save.reset()}}
   const submit=(action:ReportInput['action'])=>{if(editing&&valid&&editing.year===year&&editing.month===month&&validInput({...editing,action}))save.mutate({...editing,action})}
   return <>
-    <ReportingFilters options={options} context={context} onChange={setContext} disabled={!!editing}/>
+    <ReportingFilters options={options} context={context} onChange={setContext} disabled={!!editing||!!governance}/>
     <p className="text-sm text-text-subdued">Domain reports are month-based. Function selection is retained for Tech-to-Enterprise View only.</p>
-    {trace&&<div className="flex flex-wrap gap-2">{['BR-056','COC-2641','COC-2643'].map(id=><Tag key={id} className={BR_CHANGE_CLASS}>{id}</Tag>)}</div>}
+    {trace&&<div className="flex flex-wrap gap-2">{['BR-056','COC-2641','COC-2643','BR-081','COC-2889','COC-2891','COC-2895','COC-2900'].map(id=><Tag key={id} className={BR_CHANGE_CLASS}>{id}</Tag>)}</div>}
     {!valid&&<PageMessage variant="warning" title="Reset unavailable reporting selections"/>}
     {valid&&data.isPending&&<p role="status">Loading domain reports…</p>}
     {valid&&data.isError&&<PageMessage variant="error" title="Unable to load domain reports" action={<Button onClick={()=>void data.refetch()}>Retry</Button>}/>}
@@ -43,16 +44,20 @@ function Domains({options,userId}:{options:ReportingOptions;userId:string}) {
       const versions=data.data.items.filter(row=>row.domain===domain).sort((a,b)=>b.revision-a.revision)
       const current=versions[0],metrics=current?.metrics??emptyMetrics(domain)
       return <article key={domain} className="flex min-w-0 flex-col gap-3 rounded-card border border-divider-default p-4" aria-label={name(domain)}>
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="heading-3">{name(domain)}</h2><Tag>{current?.status??'No report'}</Tag><Button variant="secondary" disabled={!!editing||current?.status==='Submitted'} aria-label={'Edit '+name(domain)} onClick={()=>{save.reset();setEditing({domain,year,month,metrics:{...metrics},commentary:current?.commentary??'',revision:current?.revision??0,action:'save'})}}>Edit</Button></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="heading-3">{name(domain)}</h2><Tag>{current?.status??'No report'}</Tag><Button variant="secondary" disabled={!!editing||!!governance||!!current&&current.status!=='Draft'} aria-label={'Edit '+name(domain)} onClick={()=>{save.reset();setEditing({domain,year,month,metrics:{...metrics},commentary:current?.commentary??'',revision:current?.revision??0,action:'save'})}}>Edit</Button></div>
+        {current&&current.status!=='Draft'&&<div className="flex flex-wrap gap-2">{(current.status==='Submitted'?['publish','reopen']:current.status==='Published'?['lock','reopen']:['reopen']).map(action=><Button key={action} variant="secondary" disabled={!!editing||!!governance||save.isPending} onClick={()=>{save.reset();setGovernance({report:current,action:action as 'publish'|'lock'|'reopen',reason:'',approvalRef:'',confirmed:false})}}>{action==='publish'?'Simulate publication':action==='lock'?'Lock report':'Reopen report'}</Button>)}</div>}
         <Fields domain={domain} metrics={metrics}/>
         <p className="whitespace-pre-wrap break-words text-sm">{current?.commentary||'No commentary recorded.'}</p>
         <p className="text-sm text-text-subdued">{current?'Synthetic manual input · revision '+current.revision+' · '+current.updatedAt:'No values recorded. No enterprise KPI source connected.'}</p>
-        {versions.length>0&&<details><summary>Version history ({versions.length})</summary>{versions.map(row=><section key={row.revision} className="my-2 rounded-card border border-divider-default p-2"><p>Revision {row.revision} · {row.status} · {row.updatedAt}</p><Fields domain={domain} metrics={row.metrics}/><p className="whitespace-pre-wrap">{row.commentary}</p></section>)}</details>}
+        {versions.length>0&&<details><summary>Version history ({versions.length})</summary>{versions.map(row=><section key={row.revision} className="my-2 rounded-card border border-divider-default p-2"><p>Revision {row.revision} · {row.status} · {row.updatedAt}</p>{row.decision&&<p>{row.decision.action}: {row.decision.reason} · {row.decision.approvalRef}</p>}<Fields domain={domain} metrics={row.metrics}/><p className="whitespace-pre-wrap">{row.commentary}</p></section>)}</details>}
       </article>
     })}</div>}
     <Dialog open={!!editing} onClose={close} title={editing?'Edit '+name(editing.domain):'Edit domain'} description="Save synthetic monthly values or submit a complete report." actions={<><Button variant="secondary" onClick={close} disabled={save.isPending}>Cancel</Button><Button variant="secondary" disabled={!editing||!valid||!validInput({...editing,action:'save'})||save.isPending} onClick={()=>submit('save')}>Save Draft</Button><Button loading={save.isPending} disabled={!editing||!valid||!validInput({...editing,action:'submit'})||save.isPending} onClick={()=>submit('submit')}>Submit</Button></>}>
     {editing&&<><Fields domain={editing.domain} metrics={editing.metrics} disabled={save.isPending} update={(key,value)=>setEditing(old=>old&&({...old,metrics:{...old.metrics,[key]:value}}))}/><Textarea label="Comments / Justification" value={editing.commentary} maxLength={10000} disabled={save.isPending} onChange={event=>setEditing(old=>old&&({...old,commentary:event.target.value}))}/><p className="text-sm">Synthetic submission requires all displayed numeric inputs. Drafts may retain missing values.</p></>}
     {save.isError&&<PageMessage variant="error" title="Unable to save report. Cancel and reload if the record changed."/>}
+    </Dialog>
+    <Dialog open={!!governance} onClose={()=>{if(!save.isPending)setGovernance(null)}} title={'Synthetic '+(governance?.action??'approval')} description="This is a development simulation, not an enterprise approval. The prior version is retained." actions={<><Button variant="secondary" disabled={save.isPending} onClick={()=>setGovernance(null)}>Cancel</Button><Button loading={save.isPending} disabled={!governance||!valid||!governance.confirmed||!governance.reason.trim()||!/^SYNTH-[A-Za-z0-9-]{1,80}$/.test(governance.approvalRef)} onClick={()=>{if(!governance||!valid)return;const {report,action,reason,approvalRef,confirmed}=governance;const input={domain:report.domain,year:report.year,month:report.month,revision:report.revision,metrics:report.metrics,commentary:report.commentary,action,reason,approvalRef,confirmed};if(report.year===year&&report.month===month&&validInput(input))save.mutate(input)}}>Confirm</Button></>}>
+      {governance&&<><TextField label="Reason" value={governance.reason} maxLength={1000} disabled={save.isPending} onChange={event=>setGovernance({...governance,reason:event.target.value})}/><TextField label="Synthetic approval reference (SYNTH-...)" value={governance.approvalRef} disabled={save.isPending} onChange={event=>setGovernance({...governance,approvalRef:event.target.value})}/><label className="flex items-center gap-2"><input type="checkbox" checked={governance.confirmed} disabled={save.isPending} onChange={event=>setGovernance({...governance,confirmed:event.target.checked})}/>Confirm this simulated action and retain the prior version</label></>}{save.isError&&<PageMessage variant="error" title="Action not saved. Reload the report."/>}
     </Dialog>
   </>
 }

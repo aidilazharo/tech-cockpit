@@ -18,6 +18,10 @@
 - 6 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## WIP integration increment
+
+- COC-2889/2891/2895/2900: append-only monthly versions, synthetic publication, locking and reopening with matching revision, explicit confirmation, reason and synthetic approval reference. The existing synthetic administrator simulates approval only; production approval authority is not inferred. Formal verification deferred.
+
 ## Completion status
 
 | Metric | Count |

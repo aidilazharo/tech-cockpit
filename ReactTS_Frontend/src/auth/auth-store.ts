@@ -71,7 +71,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   async load() {
     set({ status: 'loading' })
     try {
-      const me = await api<Me>('/api/v1/me')
+      const me = await api<Me>('/api/v1/me').catch(async (error: unknown) => {
+        if (import.meta.env.VITE_SQLITE_DEV_AUTO_LOGIN !== 'true' ||
+            !(error instanceof ApiError) || error.status !== 401) throw error
+        // The opt-in backend issues a real session; permissions are never fabricated.
+        await api('/api/v1/auth/dev/auto-login', { method: 'POST' })
+        return api<Me>('/api/v1/me')
+      })
       setAccessExpiry(me.session?.accessExpiresAt ?? null)
       set({ status: 'signed-in', me, notice: null })
     } catch (error) {

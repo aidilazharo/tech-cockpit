@@ -104,3 +104,24 @@ work: seed parity, PostgreSQL-specific queries and locks, money precision,
 multi-user authorization parity, GATE/TCT feature persistence, security audit
 remediation. Individual unported routes may fail. The hosted HTTP smoke test
 must pass before treating this runtime as verified.
+
+## Optional passwordless development access
+
+For a single trusted development workstation only, set `DEV_AUTH_MODE=auto-login`
+and `SQLITE_DEV_AUTO_LOGIN_IP=<exact trusted client IPv4>` in the existing SQLite
+backend environment. Retain the generated strong SQLITE_DEV_PASSWORD and session
+secret. Build the frontend with `VITE_SQLITE_DEV_AUTO_LOGIN=true npm run build`.
+The frontend obtains a real synthetic administrator session on startup rather
+than displaying a login form. This must never be used on a publicly accessible
+or shared/untrusted client network; prefer a private VPN or SSH tunnel.
+
+The backend must listen on loopback only. Nginx must enforce the same client
+IP allowlist and set `proxy_set_header X-Forwarded-For $remote_addr;` and
+`proxy_set_header X-Forwarded-Proto $scheme;`, overwriting incoming values.
+Do not use a client-supplied address or trust a proxy chain. The app refuses
+all requests outside the specified HTTPS client, except direct local health
+checks. A same-origin POST issues an audited, revocable session, not a fake
+frontend identity. Auto-login does not work with PostgreSQL or production.
+An IP address is not personal authentication: anyone on that trusted network
+can act as the synthetic administrator. Never load real data. Turn off this
+mode and rebuild without the frontend flag to restore password-based login.

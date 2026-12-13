@@ -22,6 +22,8 @@ describe('SQLite development HTTP application', () => {
       const server = app.getHttpServer();
       await request(server).get('/api/v1/health').expect(200, { status: 'ok', database: 'up' });
       await request(server).get('/api/v1/me').expect(401);
+      await request(server).post('/api/v1/auth/dev/auto-login').set('X-Forwarded-Proto', 'https')
+        .set('Origin', env.APP_BASE_URL).expect(404);
       await request(server).get('/api/v1/auth/dev/login').set('X-Forwarded-Proto', 'https').expect(200);
       await request(server).post('/api/v1/auth/dev/login').set('X-Forwarded-Proto', 'https')
         .set('Origin', 'https://wrong.example').type('form').send({ password: env.SQLITE_DEV_PASSWORD }).expect(403);
@@ -32,6 +34,34 @@ describe('SQLite development HTTP application', () => {
       const me = await request(server).get('/api/v1/me').set('Cookie', cookies).expect(200);
       expect(me.body.user.username).toBe('sqlite-dev-admin');
       expect(me.body.isSystemAdmin).toBe(true);
+    } finally {
+      await app.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+  it('issues a passwordless session only through the approved HTTPS proxy client and same origin', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'techcockpit-auto-'));
+    const env = parseEnv({ ...sqliteTestEnv, DB_PATH: join(dir, 'application.sqlite'),
+      DEV_AUTH_MODE: 'auto-login', SQLITE_DEV_AUTO_LOGIN_IP: '192.0.2.5' });
+    const app = await createApp(env);
+    try {
+      await app.init();
+      const server = app.getHttpServer();
+      const client = { 'X-Forwarded-For': '192.0.2.5', 'X-Forwarded-Proto': 'https', Origin: env.APP_BASE_URL };
+      const other = { ...client, 'X-Forwarded-For': '192.0.2.6' };
+      await request(server).get('/api/v1/health').expect(200);
+      await request(server).get('/api/v1/me').set(client).expect(401);
+      await request(server).post('/api/v1/auth/dev/auto-login').set(other).expect(403);
+      await request(server).post('/api/v1/auth/dev/auto-login').set({ ...client, 'X-Forwarded-For': '192.0.2.5, 192.0.2.6' }).expect(403);
+      await request(server).post('/api/v1/auth/dev/auto-login').set({ ...client, Origin: 'https://wrong.example' }).expect(403);
+      await request(server).post('/api/v1/auth/dev/auto-login').set({ ...client, 'X-Forwarded-Proto': 'http' }).expect(403);
+      const login = await request(server).post('/api/v1/auth/dev/auto-login').set(client).expect(204);
+      const cookies = (login.headers['set-cookie'] as unknown as string[]).map(cookie => cookie.split(';')[0]).join('; ');
+      const me = await request(server).get('/api/v1/me').set(client).set('Cookie', cookies).expect(200);
+      expect(me.body.user.username).toBe('sqlite-dev-admin');
+      expect(me.body.isSystemAdmin).toBe(true);
+      await request(server).get('/api/v1/me').set(other).set('Cookie', cookies).expect(403);
+      await request(server).get('/api/v1/me').set('Cookie', cookies).expect(403);
     } finally {
       await app.close();
       await rm(dir, { recursive: true, force: true });

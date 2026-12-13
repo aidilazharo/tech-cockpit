@@ -39,6 +39,10 @@ export class SqliteDevLoginController {
   @Public('Development-only password form; no session created on GET')
   form(@Req() req: AppRequest, @Res() res: Response): void {
     if (!this.allowed(req)) { res.sendStatus(404); return; }
+    if (this.env.DEV_AUTH_MODE === 'auto-login') {
+      res.set('Cache-Control', 'no-store').redirect(303, this.env.APP_BASE_URL);
+      return;
+    }
     res.set('Cache-Control', 'no-store').type('html').send(FORM);
   }
 
@@ -47,7 +51,7 @@ export class SqliteDevLoginController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   async login(@Body('password') password: unknown, @Req() req: AppRequest, @Res() res: Response): Promise<void> {
     res.set('Cache-Control', 'no-store');
-    if (!this.allowed(req)) { res.sendStatus(404); return; }
+    if (!this.allowed(req) || this.env.DEV_AUTH_MODE === 'auto-login') { res.sendStatus(404); return; }
     if (!isTrustedOrigin(req, [this.env.APP_BASE_URL])) { res.sendStatus(403); return; }
     if (typeof password !== 'string' || password.length > 256 ||
         !timingSafeEqual(digest(password), digest(this.env.SQLITE_DEV_PASSWORD!))) {
@@ -55,11 +59,29 @@ export class SqliteDevLoginController {
       res.status(401).type('html').send(FORM);
       return;
     }
+    await this.issueSession(req, res, false);
+  }
+
+  @Post('auto-login')
+  @Public('Opt-in synthetic development session through restricted HTTPS proxy')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  async autoLogin(@Req() req: AppRequest, @Res() res: Response): Promise<void> {
+    res.set('Cache-Control', 'no-store');
+    if (!this.allowed(req) || this.env.DEV_AUTH_MODE !== 'auto-login') { res.sendStatus(404); return; }
+    if (!isTrustedOrigin(req, [this.env.APP_BASE_URL])) { res.sendStatus(403); return; }
+    await this.issueSession(req, res, true);
+  }
+
+  private async issueSession(req: AppRequest, res: Response, auto: boolean): Promise<void> {
     const user = await this.em.fork().findOne(User, { username: SQLITE_DEV_USERNAME, status: 'active', isExternal: false });
     if (!user) { res.sendStatus(403); return; }
     const tokens = await this.sessions.start(user.id, { ipAddress: req.ip ?? null, userAgent: req.headers['user-agent'] ?? null });
     await this.audit.recordSecurityEvent('auth.login', req, 303, { method: 'sqlite-dev' }, { userId: user.id, sessionId: tokens.sessionId });
     setSessionCookies(res, tokens);
-    res.redirect(303, this.env.APP_BASE_URL);
+    if (auto) {
+      res.status(204).end();
+    } else {
+      res.redirect(303, this.env.APP_BASE_URL);
+    }
   }
 }

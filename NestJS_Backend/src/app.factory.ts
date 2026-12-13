@@ -106,8 +106,28 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
 export function configureApp(app: NestExpressApplication, env: Env): NestExpressApplication {
   app.disable('x-powered-by');
   // App Service terminates TLS in front of the app; trust exactly one proxy hop for req.ip.
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.DEV_AUTH_MODE === 'auto-login' ? 'loopback' : 1);
   app.use(requestIdMiddleware);
+  if (env.DEV_AUTH_MODE === 'auto-login') {
+    // The local HTTPS proxy must overwrite X-Forwarded-For with its actual client
+    // address. Direct backend access and arbitrary forwarding chains are refused.
+    app.use((req: AppRequest, res: Response, next: NextFunction) => {
+      const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '');
+      const local = peer === '127.0.0.1' || peer === '::1';
+      const forwarded = req.headers['x-forwarded-for'];
+      if (local && !forwarded && req.method === 'GET' && req.path === '/api/v1/health') {
+        next();
+        return;
+      }
+      if (!local || !req.secure || !env.SQLITE_DEV_AUTO_LOGIN_IP ||
+          forwarded !== env.SQLITE_DEV_AUTO_LOGIN_IP ||
+          req.ip?.replace(/^::ffff:/, '') !== env.SQLITE_DEV_AUTO_LOGIN_IP) {
+        problem(res, req, 403, 'Forbidden', 'Development client is not authorized.');
+        return;
+      }
+      next();
+    });
+  }
   app.use(
     helmet({
       contentSecurityPolicy: {

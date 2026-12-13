@@ -22,3 +22,18 @@ describe('BR-074 / COC-2813: fixed TCT structure', () => {
     for (const options of modifications) expect(OptionsSchema.safeParse(options).success).toBe(false)
   })
 })
+
+describe('BR-077 / COC-2846: reporting reference validation', () => {
+  it('rejects invalid and duplicate choices or an unavailable reset baseline', () => {
+    const original = reportingOptions()
+    const variations = [
+      { ...original, years: [] },
+      { ...original, months: ['00'] },
+      { ...original, months: ['01', '01'] },
+      { ...original, functions: [''] },
+      { ...original, baseline: { ...original.baseline, function: 'Unknown' } },
+      { ...original, baseline: { ...original.baseline, month: '13' } },
+    ]
+    for (const item of variations) expect(OptionsSchema.safeParse(item).success).toBe(false)
+  })
+})

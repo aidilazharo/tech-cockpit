@@ -1,0 +1,31 @@
+import {EntityManager} from '@mikro-orm/postgresql';
+import {BadRequestException,ConflictException,ForbiddenException,Injectable} from '@nestjs/common';
+import type {Principal} from '../access/principal.js';
+import {User} from '../identity/user.entity.js';
+import {AuditLog} from '../audit/audit-log.entity.js';
+import {syntheticReportingIdentityAllowed} from './domain/synthetic-reporting-access.js';
+import {validContext} from './tct-reporting-options.js';
+import {TctWorkflow} from './tct-workflow.entity.js';
+import {blank,transition,WorkflowError,type Context,type Snapshot,type Command} from './reporting-workflow.js';
+@Injectable()
+export class TctWorkflowService{
+ constructor(private readonly em:EntityManager){}
+ private async authorize(principal:Principal,context:Context){
+  const {user,auth,isSystemAdmin}=principal;
+  if(!syntheticReportingIdentityAllowed({username:user.username,isExternal:user.isExternal,isSystemAdmin,authMethod:auth.method})||!await this.em.fork().findOne(User,{id:user.id,username:'sqlite-dev-admin',status:'active',isExternal:false}))throw new ForbiddenException('Active synthetic administrator required');
+  if(!validContext(context))throw new BadRequestException('Unknown reporting context');
+ }
+ async read(principal:Principal,context:Context){await this.authorize(principal,context);const row=await this.em.fork().findOne(TctWorkflow,context,{orderBy:{revision:'desc'}});return row?JSON.parse(row.payload) as Snapshot:blank(context)}
+ async write(principal:Principal,context:Context,cmd:Command){
+  await this.authorize(principal,context);
+  try{return await this.em.fork().transactional(async em=>{
+   const row=await em.findOne(TctWorkflow,context,{orderBy:{revision:'desc'}});
+   const before=row?JSON.parse(row.payload) as Snapshot:blank(context);
+   const after=transition(before,cmd,principal.user.id,new Date().toISOString());
+   const id=JSON.stringify([context.year,context.month,context.function,after.revision]);
+   em.create(TctWorkflow,{id,...context,revision:after.revision,payload:JSON.stringify(after)});
+   em.create(AuditLog,{action:'tct.workflow.'+cmd.action,actorUserId:principal.user.id,authMethod:principal.auth.method,sessionId:principal.auth.sessionId??null,resourceType:'tct-workflow',resourceId:id.slice(0,100),changes:{before:{revision:before.revision},after:{revision:after.revision}},metadata:{synthetic:true,context,reason:typeof cmd.reason==='string'?cmd.reason.slice(0,1000):null}});
+   await em.flush();return after;
+  })}catch(error){if(error instanceof WorkflowError)throw new BadRequestException(error.message);if(error instanceof Error&&/unique constraint|SQLITE_BUSY|database is locked/i.test(error.message))throw new ConflictException('Concurrent report update');throw error}
+ }
+}

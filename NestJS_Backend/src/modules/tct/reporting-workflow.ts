@@ -1,0 +1,40 @@
+/** Development-only provisional reporting template. Never assert enterprise approval. */
+export const CATEGORIES=['Investment','VONB','OPEX Savings','Claims Savings'] as const;
+export type Context={year:string;month:string;function:string};
+export type Row={category:string;label:string;value:number;source:string;actor:string;recordedAt:string};
+export type Snapshot=Context&{revision:number;rows:Row[];actor:string;updatedAt:string};
+export type Command={action:string;revision:number;category?:string;csv?:string;label?:string;value?:number;reason?:string;confirmed?:boolean;source?:string};
+export type Issue={row:number;field:string;value:string;reason:string};
+export class WorkflowError extends Error {constructor(message:string,readonly details:Issue[]=[]){super(message)}}
+function fail(message:string):never{throw new WorkflowError(message)}
+const text=(v:unknown,n=200):v is string=>typeof v==='string'&&v.trim().length>0&&v.length<=n&&!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(v);
+const number=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=1e12;
+const category=(v:unknown):v is string=>typeof v==='string'&&(CATEGORIES as readonly string[]).includes(v);
+export function blank(context:Context):Snapshot{return {...context,revision:0,rows:[],actor:'',updatedAt:''}}
+export function csvRows(source:string):string[][]{
+ if(typeof source!=='string'||source.length>500000)fail('CSV missing or too large');
+ const out:string[][]=[];let row:string[]=[],cell='',quoted=false,closed=false;
+ const finish=()=>{row.push(cell);out.push(row);row=[];cell='';closed=false;if(out.length>1001)fail('Maximum 1000 data rows')};
+ for(let i=0;i<source.length;i++){const c=source[i];if(quoted){if(c==='"'){if(source[i+1]==='"'){cell+='"';i++}else{quoted=false;closed=true}}else cell+=c;continue}
+ if(c===','){row.push(cell);cell='';closed=false;continue}if(c==='\n'||c==='\r'){if(c==='\r'&&source[i+1]==='\n')i++;finish();continue}
+ if(closed)fail('Unexpected character after quoted cell');if(c==='"'){if(cell)fail('Unexpected quote');quoted=true}else cell+=c;}
+ if(quoted)fail('Unclosed quote');if(cell||row.length||closed)finish();return out;
+}
+export function validateCategory(csv:string,kind:string,actor:string,now:string,source='Synthetic CSV template v1'):Row[]{
+ if(!category(kind))fail('Unknown category');const rows=csvRows(csv.replace(/^\uFEFF/,''));if(rows.shift()?.join(',')!=='label,value')fail('Synthetic template requires label,value columns');
+ const errors:Issue[]=[],data:Row[]=[],labels=new Set<string>();
+ rows.forEach((r,i)=>{const label=r[0]?.trim()??'',raw=r[1]?.trim()??'',v=Number(raw);const error=(field:string,value:string,reason:string)=>errors.push({row:i+2,field,value,reason});
+ if(r.length!==2)error('row',r.join(','),'Expected exactly two columns');if(!text(label,100)||labels.has(label))error('label',label,'Missing, invalid or duplicate label');labels.add(label);
+ if(!/^-?\d+(?:\.\d{1,6})?$/.test(raw)||!number(v))error('value',raw,'Expected bounded decimal');
+ data.push({category:kind,label,value:v,source,actor,recordedAt:now});});
+ if(!data.length)fail('No data rows');if(errors.length)throw new WorkflowError('Upload rejected atomically',errors);return data;
+}
+export function transition(current:Snapshot,cmd:Command,actor:string,now:string):Snapshot{
+ if(!cmd||typeof cmd!=='object'||!Number.isSafeInteger(cmd.revision)||cmd.revision!==current.revision||!text(actor)||!Number.isFinite(Date.parse(now))||current.revision>=Number.MAX_SAFE_INTEGER)fail('Stale or invalid command');
+ const next:Snapshot=structuredClone(current);next.revision++;next.actor=actor;next.updatedAt=now;
+ const confirm=()=>{if(cmd.confirmed!==true||!text(cmd.reason,1000))fail('Explicit confirmation and reason required')};
+ if(cmd.action==='upload'){const kind=cmd.category;if(!category(kind)||typeof cmd.csv!=='string')fail('Category and CSV required');const rows=validateCategory(cmd.csv,kind,actor,now,cmd.source==='xlsx'?'Synthetic browser-converted XLSX template v1':'Synthetic CSV template v1');if(current.rows.some(r=>r.category===kind))confirm();next.rows=[...current.rows.filter(r=>r.category!==kind),...rows];}
+ else if(cmd.action==='manual'){const kind=cmd.category,label=typeof cmd.label==='string'?cmd.label.trim():undefined,value=cmd.value;if(!category(kind)||!text(label,100)||!number(value))fail('Category, label and bounded value required');if(current.rows.some(r=>r.category===kind&&r.label===label))confirm();next.rows=[...current.rows.filter(r=>r.category!==kind||r.label!==label),{category:kind,label,value,source:'Synthetic manual entry',actor,recordedAt:now}];if(next.rows.filter(r=>r.category===kind).length>1000)fail('Maximum 1000 rows per category');}
+ else fail('Unknown command');
+ return next;
+}

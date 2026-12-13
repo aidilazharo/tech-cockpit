@@ -6,6 +6,7 @@ import { evaluateMvp1aEligibility } from '../../../NestJS_Backend/src/modules/ga
 import { teamAssignmentReady } from '../../../NestJS_Backend/src/modules/gate/domain/br60-team-assignment'
 import { canPrepareAiUpdate } from '../../../NestJS_Backend/src/modules/tct/domain/br55-ai-update-readiness'
 import { z } from 'zod'
+import { blank, transition, WorkflowError, type Snapshot, type Command } from '../../../NestJS_Backend/src/modules/tct/reporting-workflow'
 import { makeReceipt, type UploadInput } from '../../../NestJS_Backend/src/modules/tct/reporting-upload'
 import { nextReport, validInput, type DomainReport } from '../../../NestJS_Backend/src/modules/tct/domain-reporting'
 
@@ -29,6 +30,7 @@ function rows(db: Sqlite, sql: string, values: Value[] = []) {
   try { statement.bind(values); const result: Record<string, Value>[] = []; while (statement.step()) result.push(statement.getAsObject()); return result } finally { statement.free() }
 }
 function schema(db: Sqlite) {
+  db.run('CREATE TABLE IF NOT EXISTS tct_workflow(year TEXT NOT NULL, month TEXT NOT NULL, fn TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(year,month,fn,revision))')
   db.run('CREATE TABLE IF NOT EXISTS tct_upload(id TEXT PRIMARY KEY, year TEXT NOT NULL, month TEXT NOT NULL, fn TEXT NOT NULL, actor TEXT NOT NULL, receivedAt TEXT NOT NULL, receipt TEXT NOT NULL, content TEXT NOT NULL)')
   db.run('CREATE TABLE IF NOT EXISTS tct_domain_report(domain TEXT NOT NULL, year TEXT NOT NULL, month TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(domain,year,month,revision))')
   db.run('CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, title TEXT NOT NULL, overview TEXT NOT NULL, portfolio TEXT NOT NULL, origin TEXT NOT NULL, submittedAt TEXT NOT NULL, projectStatus TEXT NOT NULL, workflowStage TEXT NOT NULL, workstreamLeadId TEXT, productManagerId TEXT); CREATE TABLE IF NOT EXISTS commentary(year TEXT NOT NULL, month TEXT NOT NULL, fn TEXT NOT NULL, section TEXT NOT NULL, card TEXT NOT NULL, text TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL, PRIMARY KEY(year,month,fn,section,card))')
@@ -95,6 +97,19 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     if(!receipt)return error(400,'Invalid file')
     db.run('INSERT INTO tct_upload VALUES(?,?,?,?,?,?,?,?)',[receipt.id,receipt.year,receipt.month,receipt.function,ADMIN,receipt.receivedAt,JSON.stringify(receipt),input.content])
     return response(receipt,201)
+  }
+  if (p === '/api/v1/dev/tct/workflow' && (method === 'GET' || method === 'PUT')) {
+    const context={year:url.searchParams.get('year')??'',month:url.searchParams.get('month')??'',function:url.searchParams.get('function')??''}
+    if(!validContext(context))return error(400,'Invalid reporting context')
+    const key=[context.year,context.month,context.function]
+    const row=rows(db,'SELECT payload FROM tct_workflow WHERE year=? AND month=? AND fn=? ORDER BY revision DESC LIMIT 1',key)[0]
+    const current=row?JSON.parse(String(row.payload)) as Snapshot:blank(context)
+    if(method==='GET')return response(current)
+    try {
+      const next=transition(current,body as Command,ADMIN,new Date().toISOString())
+      db.run('INSERT INTO tct_workflow VALUES(?,?,?,?,?)',[...key,next.revision,JSON.stringify(next)])
+      return response(next)
+    } catch(err){if(err instanceof WorkflowError)return response({title:err.message,errors:err.details.map(issue=>({path:'row '+issue.row+' / '+issue.field,message:issue.reason}))},400);throw err}
   }
   if (p === TCT + '/options' && method === 'GET') return response(reportingOptions())
   if (p === TCT && (method === 'GET' || method === 'PUT')) {

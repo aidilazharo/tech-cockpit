@@ -1,0 +1,2 @@
+import type {EntityManager} from '@mikro-orm/sql';
+export async function migrateTctWorkflowSqlite(em:EntityManager):Promise<void>{await em.transactional(async tx=>{await tx.execute('CREATE TABLE IF NOT EXISTS tct_workflow(id TEXT NOT NULL PRIMARY KEY,year TEXT NOT NULL,month TEXT NOT NULL,function TEXT NOT NULL,revision INTEGER NOT NULL,payload TEXT NOT NULL)');await tx.execute('CREATE UNIQUE INDEX IF NOT EXISTS tct_workflow_version ON tct_workflow(year,month,function,revision)');await tx.execute('PRAGMA user_version = 7')})}

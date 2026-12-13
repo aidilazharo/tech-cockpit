@@ -107,46 +107,63 @@ must pass before treating this runtime as verified.
 
 ## Optional passwordless development access (any client IP)
 
-Only for the synthetic SQLite sandbox, enable DEV_AUTH_MODE=auto-login and
-SQLITE_DEV_PROXY_TOKEN=<random 64-character lowercase hex token>. Remove the
-old SQLITE_DEV_AUTO_LOGIN_IP setting. Retain the other SQLite settings and
-strong session secret/password. Build the frontend with
+For the synthetic SQLite sandbox only, enable:
+
+    DEV_AUTH_MODE=auto-login
+    SQLITE_DEV_PROXY_SOCKET=/run/techcockpit-proxy/backend.sock
+
+The socket path is the default. Remove SQLITE_DEV_AUTO_LOGIN_IP,
+SQLITE_DEV_PROXY_TOKEN and SQLITE_DEV_PASSWORD. Retain the existing internal
+session signing secret (not a user credential). Build the frontend with
 VITE_SQLITE_DEV_AUTO_LOGIN=true npm run build.
 
-The backend binds to loopback. All auto-login API requests require HTTPS via
-the local Nginx proxy, a verified client certificate, and the server-only
-proxy token. Any IPv4 or IPv6 client address is accepted after verification.
+The backend listens only on the Unix socket in this mode, not on TCP 3000.
+Configure systemd via a service drop-in:
+
+    [Service]
+    Group=www-data
+    RuntimeDirectory=techcockpit-proxy
+    RuntimeDirectoryMode=0750
+    ReadWritePaths=/run/techcockpit-proxy
+    UMask=0077
+
+Keep the dedicated service user. Use the actual Nginx worker group if
+different from www-data. The directory must be owned by that service user
+and inaccessible to other local users; never set mode 0777. The socket is
+created with mode 0660. systemd removes the runtime directory when stopped.
+Ensure other local users cannot run processes in the Nginx worker group.
+If a stale socket exists, stop the service before diagnosing it.
 
 Provision a dedicated private client CA and client certificates for authorized
-developers; do not use a public CA trust bundle. Store the CA private key
-offline, issue individual certificates with clientAuth EKU, and install the
-client certificate and private key securely in the developer's browser/OS.
-Configure the HTTPS server block:
+developers. The CA private key stays offline. Install the client certificate
+and private key securely in the developer's browser/OS. Configure Nginx's
+HTTPS server block:
 
     ssl_client_certificate /etc/nginx/techcockpit-dev/client-ca.crt;
     ssl_verify_client on;
     ssl_verify_depth 2;
 
-In the API proxy location use:
+In the API proxy location replace the TCP upstream with:
 
+    proxy_pass http://unix:/run/techcockpit-proxy/backend.sock:;
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-TechCockpit-Client-Verify $ssl_client_verify;
-    include /etc/nginx/techcockpit-dev/proxy-secret.conf;
 
-The root-only proxy-secret.conf must contain:
-    proxy_set_header X-TechCockpit-Dev-Proxy-Token "<same random token>";
+No proxy token or password is required. Nginx MUST verify certificates and
+overwrite these headers; do not expose another path to the socket.
+Remove the old IP allowlist only AFTER certificate enforcement works.
+The browser may prompt to select its certificate once, but no application
+password, proxy token, or Okta sign-in is needed. Any IPv4 or IPv6 address is
+allowed for verified devices. Unverified clients must not receive app data.
+Revoke or replace certificates when withdrawing access.
 
-Generate the token with openssl rand -hex 32. Never commit this token or send
-it to the frontend. The proxy must overwrite both verification headers and
-must not offer another path to the backend. Keep port 3000 private. Remove
-the old IP allowlist only AFTER client certificate enforcement is working.
-Unauthenticated clients must not obtain any application data. Use a separate
-private CA exclusively for these authorized synthetic administrators; revoke
-or replace certificates when access is withdrawn. The initial browser may
-prompt to select a certificate, but no Tech Cockpit/Okta password is needed.
+Check local health with:
 
-The normal password mode and production SSO remain unchanged. To revert,
-set DEV_AUTH_MODE=password and rebuild with VITE_SQLITE_DEV_AUTO_LOGIN=false;
-remove the proxy verification configuration only once the password mode is
-working. Never use auto-login with real data or production.
+    curl --unix-socket /run/techcockpit-proxy/backend.sock http://localhost/api/v1/health
+
+Normal password mode and production SSO are unchanged. To revert, restore
+a strong SQLITE_DEV_PASSWORD, set DEV_AUTH_MODE=password, revert Nginx's
+upstream to 127.0.0.1:3000, and rebuild with VITE_SQLITE_DEV_AUTO_LOGIN=false.
+Keep certificate protection until password authentication is verified.
+Never use auto-login with real data or production.

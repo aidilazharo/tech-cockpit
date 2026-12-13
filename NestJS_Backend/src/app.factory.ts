@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import { VersioningType } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -108,26 +107,25 @@ export async function createApp(env: Env): Promise<NestExpressApplication> {
 export function configureApp(app: NestExpressApplication, env: Env): NestExpressApplication {
   app.disable('x-powered-by');
   // App Service terminates TLS in front of the app; trust exactly one proxy hop for req.ip.
-  app.set('trust proxy', env.DEV_AUTH_MODE === 'auto-login' ? 'loopback' : 1);
+  // A Unix socket has no TCP peer address. Only trust its immediate peer
+  // in auto-login mode; the socket directory is restricted to the proxy group.
+  app.set('trust proxy', env.DEV_AUTH_MODE === 'auto-login'
+    ? (address: string | undefined, hop: number) => address === undefined && hop === 0
+    : 1);
   app.use(requestIdMiddleware);
   if (env.DEV_AUTH_MODE === 'auto-login') {
-    // A trusted local HTTPS proxy must verify client certificates and overwrite
-    // both authentication headers. The proxy token is never exposed to browsers.
+    // The proxy must verify client certificates and overwrite the headers.
+    // TCP requests are never trusted, even from loopback.
     app.use((req: AppRequest, res: Response, next: NextFunction) => {
-      const peer = req.socket.remoteAddress?.replace(/^::ffff:/, '');
-      const local = peer === '127.0.0.1' || peer === '::1';
+      const unixPeer = req.socket.remoteAddress === undefined && req.socket.localAddress === undefined;
       const forwarded = req.headers['x-forwarded-for'];
-      const token = req.headers['x-techcockpit-dev-proxy-token'];
-      const expected = env.SQLITE_DEV_PROXY_TOKEN;
-      if (local && !forwarded && !token && req.method === 'GET' && req.path === '/api/v1/health') {
+      if (unixPeer && !forwarded && req.method === 'GET' && req.path === '/api/v1/health') {
         next();
         return;
       }
-      if (!local || !req.secure ||
+      if (!unixPeer || !req.secure ||
           typeof forwarded !== 'string' || !isIP(forwarded) || req.ip !== forwarded ||
-          req.headers['x-techcockpit-client-verify'] !== 'SUCCESS' ||
-          !expected || typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) ||
-          !timingSafeEqual(Buffer.from(token, 'hex'), Buffer.from(expected, 'hex'))) {
+          req.headers['x-techcockpit-client-verify'] !== 'SUCCESS') {
         problem(res, req, 403, 'Forbidden', 'Development client is not authorized.');
         return;
       }

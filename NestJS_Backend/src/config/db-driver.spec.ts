@@ -13,12 +13,13 @@ describe('database runtime selector', () => {
   it('rejects unknown drivers', () => {
     expect(() => parseEnv({ NODE_ENV: 'development', DB_DRIVER: 'unknown' })).toThrow(/DB_DRIVER/);
   });
-  it('requires a trusted proxy token and refuses passwordless PostgreSQL or production', () => {
-    const auto = { ...sqliteTestEnv, DEV_AUTH_MODE: 'auto-login', SQLITE_DEV_PROXY_TOKEN: 'a'.repeat(64) };
+  it('allows tokenless and passwordless SQLite auto-login on a Unix socket only', () => {
+    const auto = { ...sqliteTestEnv, DEV_AUTH_MODE: 'auto-login', SQLITE_DEV_PASSWORD: undefined };
     expect(parseEnv(auto).DEV_AUTH_MODE).toBe('auto-login');
+    expect(parseEnv(auto).SQLITE_DEV_PROXY_SOCKET).toBe('/run/techcockpit-proxy/backend.sock');
     for (const override of [
-      { SQLITE_DEV_PROXY_TOKEN: undefined }, { SQLITE_DEV_PROXY_TOKEN: '12345' },
-      { SQLITE_DEV_PROXY_TOKEN: 'z'.repeat(64) }, { DB_DRIVER: 'postgresql' },
+      { SQLITE_DEV_PROXY_SOCKET: 'relative.sock' }, { SQLITE_DEV_PROXY_SOCKET: '' },
+      { DB_DRIVER: 'postgresql' },
       { NODE_ENV: 'production' }, { SQLITE_DEV_ONLY: undefined },
     ]) expect(() => parseEnv({ ...auto, ...override })).toThrow(/DEV_AUTH_MODE/);
   });

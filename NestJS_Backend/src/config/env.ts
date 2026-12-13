@@ -47,7 +47,7 @@ const envSchema = z.object({
   SQLITE_DEV_ONLY: z.literal('true').optional(),
   SQLITE_DEV_PASSWORD: z.string().min(32).max(256).optional(),
   DEV_AUTH_MODE: z.enum(['password', 'auto-login']).optional(),
-  SQLITE_DEV_PROXY_TOKEN: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  SQLITE_DEV_PROXY_SOCKET: z.string().optional(),
   DB_HOST: z.string().min(1),
   DB_PORT: z.coerce.number().int().min(1).max(65535).default(5432),
   DB_NAME: z.string().min(1),
@@ -163,19 +163,20 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
   if (source.DEV_AUTH_MODE === 'auto-login') {
     if (source.DB_DRIVER !== 'sqlite' || source.SQLITE_DEV_ONLY !== 'true' ||
         !['development', 'test'].includes(source.NODE_ENV ?? '') ||
-        !/^[a-f0-9]{64}$/.test(source.SQLITE_DEV_PROXY_TOKEN ?? '')) {
-      throw new EnvValidationError(['DEV_AUTH_MODE: auto-login requires explicit SQLite development/test mode and a random 32-byte hex SQLITE_DEV_PROXY_TOKEN']);
+        !isAbsolute(source.SQLITE_DEV_PROXY_SOCKET ?? '/run/techcockpit-proxy/backend.sock')) {
+      throw new EnvValidationError(['DEV_AUTH_MODE: auto-login requires explicit SQLite development/test mode and an absolute Unix socket path']);
     }
+    source = { ...source, SQLITE_DEV_PROXY_SOCKET: source.SQLITE_DEV_PROXY_SOCKET ?? '/run/techcockpit-proxy/backend.sock' };
   }
   // This is an explicitly opted-in, single-administrator synthetic-data sandbox.
   // Do not permit it as a UAT/production or multi-user substitute for PostgreSQL.
   if (source.DB_DRIVER === 'sqlite') {
     if (!['development', 'test'].includes(source.NODE_ENV ?? '') || source.SQLITE_DEV_ONLY !== 'true' ||
         !source.DB_PATH || !isAbsolute(source.DB_PATH) ||
-        !source.SQLITE_DEV_PASSWORD || source.SQLITE_DEV_PASSWORD.length < 32 ||
+        (source.DEV_AUTH_MODE !== 'auto-login' && (!source.SQLITE_DEV_PASSWORD || source.SQLITE_DEV_PASSWORD.length < 32)) ||
         source.STORAGE_DRIVER === 'azure-blob' || source.SAML_IDP_METADATA_URL ||
         !source.APP_BASE_URL?.startsWith('https://') || source.API_BASE_URL !== source.APP_BASE_URL) {
-      throw new EnvValidationError(['DB_DRIVER: SQLite requires explicit development/test mode, SQLITE_DEV_ONLY=true, an absolute DB_PATH, a strong SQLITE_DEV_PASSWORD, local storage, no SAML and a shared HTTPS app/API origin']);
+      throw new EnvValidationError(['DB_DRIVER: SQLite requires explicit development/test mode, SQLITE_DEV_ONLY=true, an absolute DB_PATH, a strong SQLITE_DEV_PASSWORD in password mode, local storage, no SAML and a shared HTTPS app/API origin']);
     }
     // Preserve the existing Env type; these placeholders never reach a PostgreSQL driver.
     source = { ...source, DB_HOST: 'sqlite-disabled.invalid', DB_NAME: 'sqlite_disabled',

@@ -32,7 +32,8 @@ export class SqliteDevLoginController {
 
   private allowed(req: AppRequest): boolean {
     return this.env.DB_DRIVER === 'sqlite' && this.env.SQLITE_DEV_ONLY === 'true' &&
-      this.env.NODE_ENV !== 'production' && req.secure && Boolean(this.env.SQLITE_DEV_PASSWORD);
+      this.env.NODE_ENV !== 'production' && req.secure &&
+      (this.env.DEV_AUTH_MODE === 'auto-login' || Boolean(this.env.SQLITE_DEV_PASSWORD));
   }
 
   @Get('login')

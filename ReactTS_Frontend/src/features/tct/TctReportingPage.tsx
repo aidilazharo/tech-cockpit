@@ -42,7 +42,7 @@ function Dashboard({ options }: { options: ReportingOptions }) {
             {section === '1/5' && <p className="text-sm text-text-subdued">KPI data unavailable</p>}
             {section === '2/5' ? <p className="text-sm text-text-subdued">{card.id === 'expense' ? 'Actual: awaiting verified Expense Ratio result' : 'Target / Actual: not available'}</p> :
               <><p className="min-h-12 whitespace-pre-wrap break-words text-sm">{note?.text || 'No commentary recorded.'}</p>
-                <Button variant="tertiary" size="sm" aria-label={'Edit ' + card.label} disabled={!data.isSuccess} onClick={() => { mutation.reset(); setEditing({ section, card: card.id, label: card.label, text: note?.text ?? '', revision: note?.revision ?? 0 }) }}>Edit</Button></>}
+                <Button variant="tertiary" size="md" aria-label={'Edit ' + card.label} disabled={!data.isSuccess} onClick={() => { mutation.reset(); setEditing({ section, card: card.id, label: card.label, text: note?.text ?? '', revision: note?.revision ?? 0 }) }}>Edit</Button></>}
           </article>
         })}
       </div>

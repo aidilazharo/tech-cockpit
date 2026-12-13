@@ -13,7 +13,8 @@ if /i "%~1"=="backend" goto backend
 if /i "%~1"=="frontend" goto frontend
 if /i "%~1"=="prepare" goto prepare
 if /i "%~1"=="browser" goto browser
-echo Usage: install.bat [backend^|frontend^|prepare^|browser]
+if /i "%~1"=="diagnose" goto diagnose
+echo Usage: install.bat [backend^|frontend^|prepare^|browser^|diagnose]
 exit /b 1
 
 :all
@@ -60,6 +61,10 @@ if errorlevel 1 (
     exit /b 1
 )
 exit /b 0
+
+:diagnose
+node "%~dp0diagnose-local.mjs"
+exit /b %errorlevel%
 
 :prepare
 call :localconfig

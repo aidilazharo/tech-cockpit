@@ -104,3 +104,14 @@ waiting. Chrome/Edge detection includes Windows App Paths registry entries.
 A browser authentication error remains visible in the application and is
 not silently treated as a successful login. Managed browser policies may
 still prevent an isolated browser window from opening.
+
+## Diagnose local authentication (Windows)
+
+With both servers running, execute `install\\install.bat diagnose`. It checks
+backend/SQLite health, the Vite proxy, frontend HTML and release marker, then
+performs one temporary auto-login, verifies the SQLite administrator and
+BR catalogue, and attempts to revoke the diagnostic session. It prints HTTP
+statuses and request IDs, not cookie contents or session tokens. Do not run
+it repeatedly because auto-login is rate-limited. If the CLI checks pass but
+the browser fails, open DevTools Network and Console. Local frontend auth
+failures report their HTTP status and request ID in the console.

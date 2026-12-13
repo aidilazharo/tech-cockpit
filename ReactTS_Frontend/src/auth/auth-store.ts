@@ -81,6 +81,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       setAccessExpiry(me.session?.accessExpiresAt ?? null)
       set({ status: 'signed-in', me, notice: null })
     } catch (error) {
+      // Local synthetic development only: reveal the HTTP status in DevTools
+      // instead of silently collapsing every failure into "unavailable".
+      if (import.meta.env.VITE_SQLITE_LOCAL_DEV === 'true') {
+        console.warn('[TechCockpit local authentication]', error instanceof ApiError
+          ? { status: error.status, title: error.title, requestId: error.requestId }
+          : { errorType: error instanceof Error ? error.name : 'unknown' })
+      }
       set({ status: error instanceof ApiError && error.status === 401 ? 'signed-out' : 'unavailable', me: null })
     }
   },

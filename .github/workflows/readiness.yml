@@ -1,0 +1,107 @@
+name: Production readiness checks
+
+on:
+  push:
+    branches: [development, main]
+  pull_request:
+    branches: [development, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readiness-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-disposable-only
+          POSTGRES_DB: techcockpit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d techcockpit"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: NestJS_Backend
+    env:
+      NODE_ENV: test
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_NAME: techcockpit
+      DB_SCHEMA: tc_ci
+      DB_SSL: 'false'
+      DB_APP_USER: tc_app
+      DB_MIGRATION_USER: tc_owner
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: NestJS_Backend/package-lock.json
+      - name: Create isolated database logins
+        shell: bash
+        env:
+          PGPASSWORD: ci-disposable-only
+        run: |
+          set -euo pipefail
+          app_password=$(openssl rand -hex 32)
+          owner_password=$(openssl rand -hex 32)
+          session_secret=$(openssl rand -hex 48)
+          for secret in "$app_password" "$owner_password" "$session_secret"; do
+            echo "::add-mask::$secret"
+          done
+          psql -h 127.0.0.1 -U postgres -d techcockpit -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE tc_app LOGIN PASSWORD '$app_password' NOSUPERUSER NOBYPASSRLS" \
+            -c "CREATE ROLE tc_owner LOGIN PASSWORD '$owner_password' NOSUPERUSER NOBYPASSRLS" \
+            -c "GRANT CREATE ON DATABASE techcockpit TO tc_owner"
+          {
+            echo "DB_APP_PASSWORD=$app_password"
+            echo "DB_MIGRATION_PASSWORD=$owner_password"
+            echo "SESSION_JWT_SECRET=$session_secret"
+          } >> "$GITHUB_ENV"
+      - run: npm ci --include=dev
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run db -- check
+      - run: npm run test:cov
+      - run: npm audit --omit=dev --audit-level=high
+      - run: node ../.github/skills/security-review-full/scripts/licence-check.mjs .
+      - run: node ../.github/skills/security-review-full/scripts/osv-check.mjs .
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ReactTS_Frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ReactTS_Frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test:cov
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm audit --omit=dev --audit-level=high
+      - run: node ../.github/skills/security-review-full/scripts/licence-check.mjs .
+      - run: node ../.github/skills/security-review-full/scripts/osv-check.mjs .

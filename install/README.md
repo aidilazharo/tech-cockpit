@@ -38,3 +38,15 @@ Localhost-only synthetic development for a trusted single-user computer.
 Do not expose the ports, use real data, or use this installer to replace
 the existing DigitalOcean systemd/Nginx HTTPS deployment. See
 [SQLite development guide](../docs/development/sqlite.md).
+
+## Windows browser cache reset
+
+The Windows launcher starts Vite with --force, verifies the localhost-only
+reset handler and opens it with a unique URL. The handler requests clearing
+cache and origin storage via Clear-Site-Data, unregisters service workers
+and clears Cache Storage and local/session storage as a fallback, then opens
+the application. Browser preferences stored for localhost:5173 may reset.
+Cookies, SQLite files, other origins and the deployed server are not cleared.
+If an old service worker intercepts even the reset navigation, close existing
+localhost tabs, manually unregister it in Chrome DevTools > Application >
+Service Workers, clear site data for localhost and rerun the installer.

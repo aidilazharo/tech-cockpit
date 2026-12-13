@@ -1,14 +1,68 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import type { Plugin } from "vite";
+
+const localDev = process.env.VITE_SQLITE_LOCAL_DEV === "true";
+
+// Registered only in the explicit localhost Vite development server.
+// Never included in the production frontend or served by Nginx.
+function localhostReset(): Plugin {
+  return {
+    name: "techcockpit-localhost-reset",
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url?.split("?")[0] !== "/__techcockpit_reset") return next();
+        const site = req.headers["sec-fetch-site"];
+        if (req.method !== "GET" || req.headers.host !== "localhost:5173" ||
+            site === "cross-site" || site === "same-site") {
+          res.statusCode = 403;
+          res.end("Local browser reset only");
+          return;
+        }
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        // Do not clear cookies: localhost cookies can be shared across ports.
+        // Storage and cache are scoped to the localhost development origin.
+        res.setHeader("Clear-Site-Data", '"cache", "storage"');
+        res.setHeader("X-TechCockpit-Local-Reset", "1");
+        res.setHeader("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'");
+        res.end(`<!doctype html><html lang="en"><meta charset="utf-8">
+<title>Tech Cockpit local reset</title>
+<h1>Refreshing Tech Cockpit</h1><p id="status">Clearing local preview cache…</p>
+<a href="/">Open Tech Cockpit</a>
+<script>
+(async () => {
+  // Fallback for browsers that do not implement Clear-Site-Data on localhost.
+  try { localStorage.clear(); } catch {}
+  try { sessionStorage.clear(); } catch {}
+  try {
+    if (navigator.serviceWorker) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.allSettled(registrations.map(r => r.unregister()));
+    }
+  } catch {}
+  try {
+    if (window.caches) {
+      const names = await caches.keys();
+      await Promise.allSettled(names.map(n => caches.delete(n)));
+    }
+  } catch {}
+  location.replace('/?fresh=' + Date.now());
+})();
+</script></html>`);
+      });
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), ...(localDev ? [localhostReset()] : [])],
   server: {
     // Same-origin API calls in development; the backend listens on 3000.
-    proxy: { "/api": process.env.VITE_SQLITE_LOCAL_DEV === "true" ? "http://127.0.0.1:3000" : "http://localhost:3000" },
-    ...(process.env.VITE_SQLITE_LOCAL_DEV === "true" ? { host: "localhost", port: 5173, strictPort: true } : {}),
+    proxy: { "/api": localDev ? "http://127.0.0.1:3000" : "http://localhost:3000" },
+    ...(localDev ? { host: "localhost", port: 5173, strictPort: true, headers: { "Cache-Control": "no-store" } } : {}),
     // Transforms the app and its imports as the server starts, so the first page (and Playwright's first journeys) is not a cold one.
     // Not under Vitest: there it compiles the whole app alongside the first, longest test files.
     warmup: process.env.VITEST

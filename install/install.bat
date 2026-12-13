@@ -27,14 +27,14 @@ if errorlevel 1 (
 )
 echo [2/3] Backend ready. Starting frontend...
 start "Tech Cockpit Frontend" "%ComSpec%" /d /k call "%~f0" frontend
-node "%~dp0wait-for-local.mjs"
+node "%~dp0wait-for-local.mjs" windows
 if errorlevel 1 (
     echo Startup check failed. Inspect the backend and frontend windows.
     pause
     exit /b 1
 )
-echo [3/3] Both servers ready. Opening default browser...
-start "" "http://localhost:5173/"
+echo [3/3] Both servers ready. Resetting localhost browser cache and opening application...
+start "" "http://localhost:5173/__techcockpit_reset?run=%RANDOM%-%RANDOM%"
 exit /b 0
 
 :prepare
@@ -56,7 +56,7 @@ set "VITE_SQLITE_DEV_AUTO_LOGIN=true"
 cd /d "%~dp0..\ReactTS_Frontend" || exit /b 1
 call npm.cmd ci --include=dev || exit /b 1
 echo Open http://localhost:5173 once the backend is running.
-call npm.cmd run dev -- --host localhost --port 5173 --strictPort
+call npm.cmd run dev -- --host localhost --port 5173 --strictPort --force
 exit /b %errorlevel%
 
 :localconfig

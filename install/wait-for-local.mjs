@@ -36,6 +36,21 @@ export async function localReady(fetcher = fetch) {
   }
 }
 
+/** A Windows launch must reach the reset handler, not an old preview server. */
+export async function windowsReady(fetcher = fetch) {
+  if (!await localReady(fetcher)) return false;
+  try {
+    const reset = await fetcher(BASE + '/__techcockpit_reset?check=1', {
+      signal: AbortSignal.timeout(4000), redirect: 'error',
+    });
+    return reset.ok && reset.headers.get('X-TechCockpit-Local-Reset') === '1' &&
+      (reset.headers.get('Clear-Site-Data') ?? '').includes('"cache"') &&
+      (reset.headers.get('Clear-Site-Data') ?? '').includes('"storage"');
+  } catch {
+    return false;
+  }
+}
+
 export async function waitForLocal({ ready = localReady, timeoutMs = 900000, intervalMs = 2000, report = console.log, stage = 'local application' } = {}) {
   const deadline = Date.now() + timeoutMs;
   let nextReport = 0;
@@ -57,7 +72,7 @@ export async function waitForLocal({ ready = localReady, timeoutMs = 900000, int
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const backendOnly = process.argv[2] === 'backend';
   process.exitCode = await waitForLocal({
-    ready: backendOnly ? backendReady : localReady,
+    ready: backendOnly ? backendReady : process.argv[2] === 'windows' ? windowsReady : localReady,
     stage: backendOnly ? 'Backend and SQLite' : 'Frontend and API proxy',
   }) ? 0 : 1;
 }

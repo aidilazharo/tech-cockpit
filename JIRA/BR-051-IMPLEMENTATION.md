@@ -22,6 +22,10 @@
 
 - COC-2588/2589/2590: original-file intake for UTF-8 CSV, XLS and XLSX with a 512 KiB limit, file-signature checks and context-specific SQLite receipts. Intake is not accepted KPI data; decoding/chart mapping to follow. Formal verification deferred.
 
+## WIP XLSX template conversion
+
+- COC-2594/2595: limited browser-side XLSX conversion for one standard worksheet, two columns, static values only; server validates converted rows and persists explicit synthetic provenance. Legacy XLS is retained as original-file receipt only. Cumulative branch includes the corrected reporting-panel markup and all intervening TCT commits. No production chart mapping approved; formal verification deferred.
+
 ## Completion status
 
 | Metric | Count |

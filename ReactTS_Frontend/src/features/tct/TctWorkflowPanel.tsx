@@ -1,4 +1,5 @@
 import {useState} from 'react'
+import { workbookToCsv } from './xlsx-template'
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query'
 import {Button,Dropdown,PageMessage,TextField,Textarea} from '../../components/qi'
 import {api} from '../../lib/api'
@@ -16,27 +17,28 @@ function downloadErrors(issues:Issue[]){
 }
 export function TctWorkflowPanel({context,userId,disabled}:{context:Context;userId:string;disabled?:boolean}){
  const [category,setCategory]=useState<string>(CATEGORIES[0]),[csv,setCsv]=useState('label,value\n'),[label,setLabel]=useState(''),[value,setValue]=useState(''),[reason,setReason]=useState(''),[confirmed,setConfirmed]=useState(false),[issues,setIssues]=useState<Issue[]>([]),[notice,setNotice]=useState('')
+ const [source,setSource]=useState<'csv'|'xlsx'>('csv'),[reading,setReading]=useState(false)
  const client=useQueryClient(),key=['tct','workflow',userId,context],url=PATH+'?'+new URLSearchParams(context)
  const data=useQuery({queryKey:key,queryFn:()=>api<Snapshot>(url)})
  const save=useMutation({mutationFn:(command:Command)=>api<Snapshot>(url,{method:'PUT',body:command}),onSuccess:async()=>{setNotice('Synthetic reporting data saved.');setConfirmed(false);setReason('');await client.invalidateQueries({queryKey:key})}})
- const blocked=disabled||save.isPending||!data.data
+ const blocked=disabled||save.isPending||reading||!data.data
  function run(action:'upload'|'manual'){
   if(!data.data||blocked)return
   setIssues([]);setNotice('')
   if(action==='upload'){try{validateCategory(csv,category,userId,new Date().toISOString())}catch(error){if(error instanceof WorkflowError){setIssues(error.details.length?error.details:[{row:1,field:'file',value:'',reason:error.message}]);setNotice(error.message);return}throw error}}
   if(action==='manual'&&(!label.trim()||!value.trim()||!Number.isFinite(Number(value)))){setNotice('Enter a label and numeric value.');return}
-  save.mutate({action,revision:data.data.revision,category,csv,label,value:Number(value),reason,confirmed})
+  save.mutate({action,revision:data.data.revision,category,csv,label,value:Number(value),reason,confirmed,source})
  }
  const records=data.data?.rows.filter(row=>row.category===category)??[]
  const max=Math.max(1,...records.map(row=>Math.abs(row.value)))
  return <section className="flex flex-col gap-3 rounded-card border border-divider-default p-3"><h3 className="heading-4">Synthetic reporting data</h3>
  <p className="text-sm text-text-subdued">Provisional template: label,value. No enterprise-approved mappings or official KPI values.</p>
  <Dropdown label="Reporting category" value={category} options={CATEGORIES.map(value=>({value,label:value}))} disabled={blocked} onValueChange={setCategory}/>
- <label className="text-sm">Load CSV template <input type="file" accept=".csv" disabled={blocked} onChange={async e=>{const file=e.target.files?.[0];if(file&&file.size<=500000){try{setCsv(await file.text());setNotice('CSV loaded; validate before saving.')}catch{setNotice('Could not read CSV')}}else setNotice('Choose a CSV below 500 KB')}}/></label>
- <Textarea label="CSV data" value={csv} maxLength={500000} disabled={blocked} onChange={e=>setCsv(e.target.value)}/>
+ <label className="text-sm">Load CSV or XLSX template <input type="file" accept=".csv,.xlsx" disabled={blocked} onChange={async e=>{const file=e.target.files?.[0];if(!file||file.size>512*1024){setNotice('Choose a file below 512 KiB');return}setReading(true);setCsv('label,value\n');setSource('csv');setIssues([]);try{const excel=file.name.toLowerCase().endsWith('.xlsx');if(!excel&&!file.name.toLowerCase().endsWith('.csv'))throw new Error('Unsupported format');const converted=excel?await workbookToCsv(file):new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());if(converted.length>500000)throw new Error('Converted data exceeds template limit');setCsv(converted);setSource(excel?'xlsx':'csv');setNotice('Template loaded; validate before saving.')}catch(err){setNotice(err instanceof Error?err.message:'Unable to read file')}finally{setReading(false)}}}/></label>
+ <Textarea label="CSV data" value={csv} maxLength={500000} disabled={blocked} onChange={e=>{setCsv(e.target.value);setSource('csv')}}/>
  <div className="grid gap-2 sm:grid-cols-2"><TextField label="Manual label" value={label} disabled={blocked} onChange={e=>setLabel(e.target.value)}/><TextField label="Manual value" type="number" value={value} disabled={blocked} onChange={e=>setValue(e.target.value)}/></div>
  <TextField label="Replacement reason" value={reason} disabled={blocked} onChange={e=>setReason(e.target.value)}/><label className="flex gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={blocked} onChange={e=>setConfirmed(e.target.checked)}/>Confirm replacement if existing values will be replaced</label>
- <div className="flex flex-wrap gap-2"><Button disabled={blocked} onClick={()=>run('upload')}>Validate and save CSV</Button><Button variant="secondary" disabled={blocked} onClick={()=>run('manual')}>Save manual value</Button></div>
+ <div className="flex flex-wrap gap-2"><Button disabled={blocked} onClick={()=>run('upload')}>Validate and save template</Button><Button variant="secondary" disabled={blocked} onClick={()=>run('manual')}>Save manual value</Button></div>
  {notice&&<p role="status">{notice}</p>}{issues.length>0&&<><Button variant="secondary" onClick={()=>downloadErrors(issues)}>Download validation errors</Button><ul>{issues.slice(0,10).map((i,k)=><li key={k}>Row {i.row} · {i.field}: {i.reason}</li>)}</ul></>}
  {save.isError&&<PageMessage variant="error" title="Reporting update rejected">{save.error.message}</PageMessage>}{data.isError&&<PageMessage variant="error" title="Reporting data unavailable"/>}
  {data.data&&<TctThresholdPanel snapshot={data.data} disabled={blocked} onSave={command=>save.mutate(command)}/>}

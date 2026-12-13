@@ -6,6 +6,7 @@ import { evaluateMvp1aEligibility } from '../../../NestJS_Backend/src/modules/ga
 import { teamAssignmentReady } from '../../../NestJS_Backend/src/modules/gate/domain/br60-team-assignment'
 import { canPrepareAiUpdate } from '../../../NestJS_Backend/src/modules/tct/domain/br55-ai-update-readiness'
 import { z } from 'zod'
+import { localPmoSource, mapLocalPmoSelection, type LocalPmoSource } from '../../../NestJS_Backend/src/modules/tct/local-pmo-adapter'
 import { publishedDashboard } from '../../../NestJS_Backend/src/modules/tct/published-dashboard'
 import { bindDomainRag } from '../../../NestJS_Backend/src/modules/tct/domain-rag'
 import { domainCapabilities } from '../../../NestJS_Backend/src/modules/tct/domain-access'
@@ -106,6 +107,12 @@ function dispatch(db: Sqlite, path: string, init: RequestInit, verified?:Verifie
     db.run('INSERT INTO tct_upload VALUES(?,?,?,?,?,?,?,?)',[receipt.id,receipt.year,receipt.month,receipt.function,ADMIN,receipt.receivedAt,JSON.stringify(receipt),input.content])
     return response(receipt,201)
   }
+  if(p==='/api/v1/dev/tct/workflow/pmo-source'&&method==='GET'){
+    const context={year:url.searchParams.get('year')??'',month:url.searchParams.get('month')??'',function:url.searchParams.get('function')??''}
+    if(!validContext(context))return error(400,'Invalid reporting context')
+    const projects=rows(db,'SELECT id,title,portfolio,submittedAt,projectStatus,workflowStage FROM projects') as unknown as LocalPmoSource[]
+    return response({items:localPmoSource(projects,context)})
+  }
   if (p.startsWith('/api/v1/dev/tct/workflow/versions/') && method==='GET') {
     const raw=p.slice('/api/v1/dev/tct/workflow/versions/'.length), revision=Number(raw)
     const context={year:url.searchParams.get('year')??'',month:url.searchParams.get('month')??'',function:url.searchParams.get('function')??''}
@@ -121,7 +128,14 @@ function dispatch(db: Sqlite, path: string, init: RequestInit, verified?:Verifie
     const current=row?JSON.parse(String(row.payload)) as Snapshot:blank(context)
     if(method==='GET')return response(current)
     try {
-      const next=transition(current,body as Command,ADMIN,new Date().toISOString(),verified)
+      let cmd=body as Command
+      if(cmd?.action==='pmo-local'){
+        const projects=rows(db,'SELECT id,title,portfolio,submittedAt,projectStatus,workflowStage FROM projects') as unknown as LocalPmoSource[]
+        const mapped=mapLocalPmoSelection(localPmoSource(projects,context),cmd.selection,context,cmd.reference)
+        if(!mapped)return error(409,'Invalid or changed PMO source selection; reload before import')
+        cmd={...cmd,action:'pmo',projects:mapped}
+      }
+      const next=transition(current,cmd,ADMIN,new Date().toISOString(),verified)
       db.run('INSERT INTO tct_workflow VALUES(?,?,?,?,?)',[...key,next.revision,JSON.stringify(next)])
       return response(next)
     } catch(err){if(err instanceof WorkflowError)return response({title:err.message,errors:workflowIssues(err)},400);throw err}

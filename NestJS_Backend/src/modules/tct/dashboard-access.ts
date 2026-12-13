@@ -18,5 +18,5 @@ export function dashboardAllowed(role:DashboardRole,action:DashboardAction):bool
 export function workflowActionAllowed(role:DashboardRole,action:unknown):boolean{
  if(action==='upload')return dashboardAllowed(role,'upload');
  if(action==='manual')return dashboardAllowed(role,'manual-entry');
- return typeof action==='string'&&['threshold','pmo','summary-enable','generate','review-summary','publish-summary'].includes(action)&&dashboardAllowed(role,'govern');
+ return typeof action==='string'&&['threshold','pmo','pmo-local','summary-enable','generate','review-summary','publish-summary'].includes(action)&&dashboardAllowed(role,'govern');
 }

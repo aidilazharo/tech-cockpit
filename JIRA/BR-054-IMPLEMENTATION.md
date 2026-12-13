@@ -22,6 +22,10 @@
 
 - COC-2619/2621: explicit synthetic PMO import contract, mapping reference, confirmation, immutable reporting-context snapshots and source-linked project preview. No live PMO connection or readiness sign-off; PMO Tools unchanged. Verification deferred.
 
+## Local PMO source adapter increment
+
+- COC-2619/2620/2621, COC-2919: TCT can read owned synthetic PMO project records in the existing SQLite database and import explicitly selected and function-tagged records. Source identity/status/stage are rechecked at write, reporting month matches submission month, and benefit remains null. Separate JSON fixture import remains available. No production PMO integration or approved business-outcome mapping is asserted. Formal QA deferred.
+
 ## Completion status
 
 | Metric | Count |

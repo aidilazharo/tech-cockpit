@@ -24,6 +24,10 @@
 - BR-059 submission form and server storage are included. Recent-access/favorites, full sidebar tree, production role matrix, assignments, Strategy Plan master data, draft autosave and complete QA/UAT remain pending.
 - Local runtime HTTP tests and validation cases added; hosted results pending. All completion boxes remain unchanged.
 
+## Implementation-first increment
+
+- COC-2657 / COC-2658 / COC-2660: per-device synthetic navigation preferences, up to three recent permitted projects, favorites, collapse, search, and a queue for currently implemented lead/team assignments. Counts limited to existing 100-project list. Full role matrix and future workflow task types remain pending. No QA/UAT claimed.
+
 ## Completion status
 
 | Metric | Count |

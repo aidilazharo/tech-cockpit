@@ -25,6 +25,10 @@
 - Explicit additive SQLite schema migration from version 1 to version 2; existing database retained. PostgreSQL runtime and entities unchanged.
 - Source and tests: `NestJS_Backend/src/modules/gate/gate-project*.ts`. Hosted tests pending. No completion checkbox changed.
 
+## Implementation-first increment
+
+- COC-2665 / COC-2668 / COC-2669: synthetic initiation autosave scoped to current user and site path; explicit discard confirmation; no project ID allocated until server submission. Browser storage only for this draft; server-side draft sync, non-Technology routing and verified Strategy Plan configuration still pending. Tests prepared, not executed.
+
 ## Completion status
 
 | Metric | Count |

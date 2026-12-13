@@ -10,6 +10,34 @@ import { GateProjectSchema, GateProjectsSchema, GateStaffSchema, type GateProjec
 
 const PATH = '/api/v1/dev/gate/projects'
 const KEY = ['gate', 'projects'] as const
+
+type InitiationDraft = { title: string; overview: string; portfolio: string }
+type NavigationPrefs = { recent: string[]; favorites: string[]; collapsed: boolean }
+const emptyDraft: InitiationDraft = { title: '', overview: '', portfolio: 'Technology' }
+const emptyPrefs: NavigationPrefs = { recent: [], favorites: [], collapsed: false }
+function readLocal<T>(key: string, fallback: T, valid: (value: unknown) => value is T): T {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
+    return valid(value) ? value : fallback
+  } catch { return fallback }
+}
+function writeLocal(key: string, value: unknown): boolean {
+  try { localStorage.setItem(key, JSON.stringify(value)); return true } catch { return false }
+}
+function isDraft(value: unknown): value is InitiationDraft {
+  if (!value || typeof value !== 'object') return false
+  const d = value as Partial<InitiationDraft>
+  return typeof d.title === 'string' && d.title.length <= 200 && typeof d.overview === 'string' &&
+    d.overview.length <= 10000 && typeof d.portfolio === 'string' && PORTFOLIOS.some(p => p === d.portfolio)
+}
+function isPrefs(value: unknown): value is NavigationPrefs {
+  if (!value || typeof value !== 'object') return false
+  const p = value as Partial<NavigationPrefs>
+  return typeof p.collapsed === 'boolean' && Array.isArray(p.recent) && p.recent.every(id => typeof id === 'string') &&
+    Array.isArray(p.favorites) && p.favorites.every(id => typeof id === 'string')
+}
+const hasDraft = (draft: InitiationDraft) => !!(draft.title || draft.overview || draft.portfolio !== 'Technology')
+const STAGE_NAMES = ['Project Submission', 'Portfolio Lead Assignment', 'Project Team Assignment', 'Architecture Discovery Workshop', 'Draft Preparation', 'Project Approval', 'Financial Charge Code'] as const
 const PORTFOLIOS = ['Agency Distribution', 'Partnership Distribution', 'Corporate Solution', 'Health and Claims',
   'Marketing', 'Operations', 'Technology', 'Risk and Compliance', 'Finance and Actuarial'] as const
 
@@ -47,18 +75,23 @@ function ProjectReference({ project }: { project: GateProject }) {
     mutationFn: () => api(PATH + '/' + project.id + '/confirm-lead', { method: 'POST', schema: GateProjectSchema }),
     onSuccess: async updated => { client.setQueryData([...KEY, project.id], updated); await client.invalidateQueries({ queryKey: KEY }) },
   })
+  const [referenceStage, setReferenceStage] = useState<number | null>(null)
   const currentStage = project.workflowStage === 'portfolioLead' ? 1 : project.workflowStage === 'projectTeam' ? 2 : 3
+  const shownStage = referenceStage ?? currentStage
+  const isReference = shownStage < currentStage
   return <section className="flex flex-col gap-4 rounded-card border border-divider-default p-4">
     <h2 className="heading-3">{project.id} — {project.title}</h2>
     <Tag>{project.projectStatus}</Tag>
     <ol aria-label="Workflow progress" className="grid gap-2 md:grid-cols-7">
-      {['Project Submission', 'Portfolio Lead Assignment', 'Project Team Assignment', 'Architecture Discovery Workshop', 'Draft Preparation', 'Project Approval', 'Financial Charge Code'].map((stage, index) =>
+      {STAGE_NAMES.map((stage, index) =>
         <li key={stage} aria-current={index === currentStage ? 'step' : undefined} className="rounded-card border border-divider-default p-2 text-sm">
-          <span className="font-semibold">{index + 1}. {stage}</span>
+          <button type="button" className="w-full text-left font-semibold disabled:cursor-not-allowed disabled:opacity-60" disabled={index > currentStage} aria-pressed={shownStage === index} onClick={() => setReferenceStage(index === currentStage ? null : index)}>{index + 1}. {stage}</button>
           <p className="text-text-subdued">{index < currentStage ? 'Completed · Reference only' : index === currentStage ? (currentStage === 3 ? 'Current · Workshop pending' : 'Current · Assignment pending') : index === 4 && currentStage === 3 ? 'Parallel · Draft preparation pending' : 'Locked'}</p>
         </li>)}
     </ol>
-    <PageMessage variant="informative" title="Project Submission is available for reference only." />
+    {isReference && <PageMessage variant="informative" title={STAGE_NAMES[shownStage] + ' is available for reference only.'} />}
+    {isReference && shownStage === 1 && <p>Portfolio Lead: Initiator confirmed.</p>}
+    {isReference && shownStage === 2 && <dl><dt>Workstream Lead ID</dt><dd>{project.workstreamLeadId}</dd><dt>Product Manager ID</dt><dd>{project.productManagerId}</dd></dl>}
     <dl className="grid gap-3 md:grid-cols-2">
       <div><dt className="font-semibold">Portfolio</dt><dd>{project.portfolio}</dd></div>
       <div><dt className="font-semibold">Initiative Origin</dt><dd>{project.origin}</dd></div>
@@ -66,38 +99,42 @@ function ProjectReference({ project }: { project: GateProject }) {
       <div><dt className="font-semibold">Portfolio Lead</dt><dd>{project.workflowStage === 'portfolioLead' ? 'Initiator proposed; confirmation pending' : 'Initiator confirmed'}</dd></div>
       <div className="md:col-span-2"><dt className="font-semibold">Project Overview</dt><dd className="whitespace-pre-wrap break-words">{project.overview}</dd></div>
     </dl>
-    {project.workflowStage === 'portfolioLead' && <section className="flex flex-col gap-3">
+    {!isReference && project.workflowStage === 'portfolioLead' && <section className="flex flex-col gap-3">
       <h3 className="heading-4">Portfolio Lead Assignment</h3>
       <Trace ids={['BR-060', 'COC-2675', 'COC-2677']} />
       <Button loading={confirm.isPending} onClick={() => confirm.mutate()}>I will remain as Portfolio Lead</Button>
       {confirm.isError && <PageMessage variant="error" title="Lead confirmation failed" />}
       <PageMessage variant="warning" title="Replacement Portfolio Lead requires approved routing and notification configuration." />
     </section>}
-    {project.workflowStage === 'projectTeam' && <TeamAssignment key={project.id} project={project} />}
-    {project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" /><PageMessage variant="warning" title="Architecture workshop and draft preparation are not yet available." /></>}
+    {!isReference && project.workflowStage === 'projectTeam' && <TeamAssignment key={project.id} project={project} />}
+    {!isReference && project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" /><PageMessage variant="warning" title="Architecture workshop and draft preparation are not yet available." /></>}
   </section>
 }
 
-function ProjectSubmission({ onSubmitted }: { onSubmitted: (id: string) => void }) {
+function ProjectSubmission({ draft, onDraft, saved, onSubmitted, onSubmitting }: {
+  draft: InitiationDraft; onDraft: (draft: InitiationDraft) => void; saved: boolean
+  onSubmitted: (id: string) => void; onSubmitting: (pending: boolean) => void
+}) {
   const client = useQueryClient()
-  const [title, setTitle] = useState('')
-  const [overview, setOverview] = useState('')
-  const [portfolio, setPortfolio] = useState<string>('Technology')
+  const { title, overview, portfolio } = draft
   const submit = useMutation({
     mutationFn: () => api(PATH, { method: 'POST', schema: GateProjectSchema, body: { title, overview, portfolio, origin: 'New Initiative' } }),
+    onMutate: () => onSubmitting(true),
     onSuccess: async project => {
-      await client.invalidateQueries({ queryKey: KEY })
       onSubmitted(project.id)
+      await client.invalidateQueries({ queryKey: KEY })
     },
+    onSettled: () => onSubmitting(false),
   })
   return <form className="flex flex-col gap-4 rounded-card border border-divider-default p-4" onSubmit={event => { event.preventDefault(); if (title.trim() && overview.trim() && portfolio === 'Technology' && !submit.isPending) submit.mutate() }}>
     <h2 className="heading-3">Project Submission</h2>
     <Trace ids={['BR-059', 'COC-2666', 'COC-2669']} />
-    <TextField label="Project Title" required maxLength={200} value={title} onChange={e => setTitle(e.target.value)} disabled={submit.isPending} />
-    <Dropdown label="Portfolio" value={portfolio} options={PORTFOLIOS.map(value => ({ value, label: value }))} onValueChange={setPortfolio} disabled={submit.isPending} required />
+    <TextField label="Project Title" required maxLength={200} value={title} onChange={e => onDraft({ ...draft, title: e.target.value })} disabled={submit.isPending} />
+    <Dropdown label="Portfolio" value={portfolio} options={PORTFOLIOS.map(value => ({ value, label: value }))} onValueChange={value => onDraft({ ...draft, portfolio: value })} disabled={submit.isPending} required />
     {portfolio !== 'Technology' && <PageMessage variant="warning" title="Portfolio Lead routing has not been configured for this portfolio." />}
-    <Textarea label="Project Overview" required maxLength={10000} value={overview} onChange={e => setOverview(e.target.value)} disabled={submit.isPending} />
+    <Textarea label="Project Overview" required maxLength={10000} value={overview} onChange={e => onDraft({ ...draft, overview: e.target.value })} disabled={submit.isPending} />
     <TextField label="Initiative Origin" value="New Initiative" readOnly hint="Strategy Plan Y2027 is unavailable until approved portfolio mappings are configured." />
+    <p role="status" className="text-sm text-text-subdued">{hasDraft(draft) ? (saved ? 'Draft saved on this device' : 'Draft not saved: browser storage unavailable. Keep this page open.') : 'Start a project request'}</p>
     {submit.isError && <PageMessage variant="error" title="Project submission failed" />}
     <div className="flex justify-end"><Button type="submit" loading={submit.isPending} disabled={!title.trim() || !overview.trim() || portfolio !== 'Technology'}>Submit Project Request</Button></div>
   </form>
@@ -105,7 +142,23 @@ function ProjectSubmission({ onSubmitted }: { onSubmitted: (id: string) => void 
 
 /** Persistent development business slice, not a completed GATE workflow. */
 export function GateProjectsPage() {
-  const authorized = canViewBrTracker(useMe())
+  const me = useMe()
+  const authorized = canViewBrTracker(me)
+  const storageKey = 'techcockpit:gate:' + location.pathname + ':' + me.user.id
+  const [draft, setDraft] = useState(() => authorized ? readLocal(storageKey + ':draft', emptyDraft, isDraft) : emptyDraft)
+  const [saved, setSaved] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [prefs, setPrefs] = useState(() => authorized ? readLocal(storageKey + ':navigation', emptyPrefs, isPrefs) : emptyPrefs)
+  const [viewAll, setViewAll] = useState(false)
+  const [queueOnly, setQueueOnly] = useState(false)
+  function updateDraft(value: InitiationDraft) {
+    setDraft(value)
+    setSaved(writeLocal(storageKey + ':draft', value))
+  }
+  function updatePrefs(value: NavigationPrefs) {
+    setPrefs(value)
+    writeLocal(storageKey + ':navigation', value)
+  }
   const [params, setParams] = useSearchParams()
   const selected = params.get('project')
   const [search, setSearch] = useState('')
@@ -113,29 +166,53 @@ export function GateProjectsPage() {
   const detail = useQuery({ queryKey: [...KEY, selected], queryFn: () => api(PATH + '/' + encodeURIComponent(selected!), { schema: GateProjectSchema }), enabled: authorized && !!selected })
   if (!authorized) return <><h1 className="heading-1">Access denied</h1><PageMessage variant="warning" title="Development administrator required" /></>
   const items = projects.data?.items ?? []
-  const filtered = items.filter(project => (project.id + ' ' + project.title).toLowerCase().includes(search.trim().toLowerCase()))
+  const visible = new Set(items.map(project => project.id))
+  const recentIds = [...new Set(prefs.recent.filter(id => visible.has(id)))].slice(0, 3)
+  const actionable = items.filter(project => project.workflowStage === 'portfolioLead' || project.workflowStage === 'projectTeam')
+  const query = search.trim().toLowerCase()
+  const source = queueOnly ? actionable : viewAll || query ? items : recentIds.map(id => items.find(project => project.id === id)!)
+  const filtered = source.filter(project => (project.id + ' ' + project.title).toLowerCase().includes(query))
+  function openProject(id: string) {
+    if (submitting) return
+    updatePrefs({ ...prefs, recent: [id, ...prefs.recent.filter(old => old !== id)].slice(0, 100) })
+    setParams({ project: id })
+  }
+  function newProject() {
+    if (submitting || (hasDraft(draft) && !window.confirm('Discard the saved initiation draft and start a new project?'))) return
+    updateDraft(emptyDraft)
+    setParams({})
+  }
   return <>
-    <h1 className={'heading-1 ' + BR_CHANGE_CLASS}>GATE / PMO — My Projects</h1>
-    <PageMessage variant="informative" title="Development environment: synthetic project records only." />
+    <h1 className={'heading-1 ' + BR_CHANGE_CLASS}>PMO Tools — My Projects</h1>
+    <PageMessage variant="informative" title="Synthetic project records only. Do not enter real enterprise information." />
     <Trace ids={['BR-058', 'COC-2658', 'COC-2660']} />
     <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)]">
-      <aside className="flex flex-col gap-3 rounded-card border border-divider-default p-4">
-        <Button onClick={() => setParams({})} disabled={!selected}>Initiate New Project</Button>
-        <h2 className="heading-3">My Projects</h2>
+      <aside className="flex flex-col gap-3 rounded-card border border-divider-default p-4" aria-label="Project navigation">
+        <Button variant="secondary" onClick={() => updatePrefs({ ...prefs, collapsed: !prefs.collapsed })} aria-expanded={!prefs.collapsed}>{prefs.collapsed ? 'Expand My Projects' : 'Collapse My Projects'}</Button>
         <TextField label="Search projects" value={search} onChange={event => setSearch(event.target.value)} />
+        <Button onClick={newProject} disabled={submitting}>Initiate New Project</Button>
+        <p className="text-sm text-text-subdued">Start a project request</p>
+        {!prefs.collapsed && <>
+        <Button variant="secondary" disabled={submitting} onClick={() => { setQueueOnly(true); setViewAll(false); setSearch('') }} aria-pressed={queueOnly}>My Work Queue ({actionable.length})</Button>
+        <h2 className="heading-3">My Projects</h2>
+        <Button variant="secondary" onClick={() => { setQueueOnly(false); setViewAll(!viewAll); setSearch('') }} aria-pressed={viewAll && !queueOnly}>{viewAll && !queueOnly ? 'Show recent projects' : 'View All My Projects'}</Button>
         {projects.isPending && <p role="status">Loading projects…</p>}
         {projects.isError && <><PageMessage variant="error" title="Unable to load projects" /><Button variant="secondary" onClick={() => void projects.refetch()}>Retry</Button></>}
         {projects.isSuccess && filtered.length === 0 && <p>No matching projects.</p>}
         <div className="flex flex-col gap-2">
-          {filtered.map(project => <Button key={project.id} variant="secondary" aria-current={selected === project.id ? 'page' : undefined} onClick={() => setParams({ project: project.id })}>{project.id} — {project.title}</Button>)}
+          {filtered.map(project => <div key={project.id} className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" disabled={submitting} aria-current={selected === project.id ? 'page' : undefined} onClick={() => openProject(project.id)}>{project.id} — {project.title}</Button>
+            <button type="button" aria-label={'Favorite ' + project.id} aria-pressed={prefs.favorites.includes(project.id)} onClick={() => updatePrefs({ ...prefs, favorites: prefs.favorites.includes(project.id) ? prefs.favorites.filter(id => id !== project.id) : [...prefs.favorites, project.id] })}>{prefs.favorites.includes(project.id) ? '★' : '☆'}</button>
+          </div>)}
         </div>
-        <p className="text-sm text-text-subdued">Showing up to 100 most recently submitted projects.</p>
+        <p className="text-sm text-text-subdued">{queueOnly ? 'Pending lead and team assignments in the available project list.' : viewAll || query ? 'Showing up to 100 most recently submitted projects.' : 'Up to three recently accessed projects.'}</p>
+        </>}
       </aside>
       <div className="min-w-0">
-        {!selected ? <ProjectSubmission onSubmitted={id => setParams({ project: id })} /> :
+        {!selected ? <ProjectSubmission draft={draft} onDraft={updateDraft} saved={saved} onSubmitting={setSubmitting} onSubmitted={id => { updateDraft(emptyDraft); updatePrefs({ ...prefs, recent: [id, ...prefs.recent.filter(old => old !== id)].slice(0, 100) }); setParams({ project: id }) }} /> :
           detail.isPending ? <p role="status">Loading project…</p> :
           detail.isError ? <><PageMessage variant="error" title="Project unavailable" /><Button variant="secondary" onClick={() => void detail.refetch()}>Retry</Button></> :
-          detail.data && <ProjectReference project={detail.data} />}
+          detail.data && <ProjectReference key={detail.data.id} project={detail.data} />}
       </div>
     </div>
   </>

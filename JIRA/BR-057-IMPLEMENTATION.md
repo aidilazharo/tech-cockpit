@@ -34,6 +34,10 @@ The Jira source proposes representing Pending Review, Pending Approval, Pending 
 - Work-in-progress branch delivery only; no PR or merge. The user requested a direct BR branch push. The normal full-suite push gate has not been satisfied.
 - All eight Jira completion checkboxes remain unchecked until their full acceptance criteria and evidence are satisfied; original exported Jira statuses are unchanged.
 
+## Implementation-first increment
+
+- COC-2649 / COC-2652: selectable completed stage references and disabled future-stage navigation in the existing synthetic PMO page. Approval and Finance remain locked. Regression cases prepared, not executed. No completion checkbox changed.
+
 ## Completion status
 
 | Metric | Count |

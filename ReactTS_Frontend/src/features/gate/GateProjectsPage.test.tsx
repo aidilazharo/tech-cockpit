@@ -14,7 +14,7 @@ function devSignIn() {
   useAuthStore.setState({ me: { ...useAuthStore.getState().me!, isSystemAdmin: true } })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); localStorage.clear() })
 
 describe('GATE / PMO persisted project workflow', () => {
   it('denies non-development users without calling the project API', async () => {
@@ -23,6 +23,24 @@ describe('GATE / PMO persisted project workflow', () => {
     renderRoute('/dev/gate/projects')
     await screen.findByRole('heading', { name: 'Access denied' })
     expect(api.callsTo('GET ' + PATH)).toHaveLength(0)
+  })
+
+  it('autosaves initiation input and explicitly confirms discarding the draft', async () => {
+    const api = mockApi()
+    devSignIn()
+    api.on('GET ' + PATH, json(200, { items: [] }))
+    renderRoute('/dev/gate/projects')
+    const title = await screen.findByRole('textbox', { name: 'Project Title' })
+    await userEvent.type(title, 'Synthetic draft')
+    expect(screen.getByText('Draft saved on this device')).toBeInTheDocument()
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    try {
+      await userEvent.click(screen.getByRole('button', { name: 'Initiate New Project' }))
+      expect(title).toHaveValue('Synthetic draft')
+      confirm.mockReturnValue(true)
+      await userEvent.click(screen.getByRole('button', { name: 'Initiate New Project' }))
+      expect(title).toHaveValue('')
+    } finally { confirm.mockRestore() }
   })
 
   it('disables incomplete submission, creates a project, and opens its read-only reference', async () => {
@@ -47,6 +65,10 @@ describe('GATE / PMO persisted project workflow', () => {
     expect(screen.queryByRole('button', { name: 'Submit Project Request' })).not.toBeInTheDocument()
     expect(within(screen.getByRole('list', { name: 'Workflow progress' })).getByText('Current · Assignment pending')).toBeInTheDocument()
     expect(api.callsTo('POST ' + PATH)).toHaveLength(1)
+    await userEvent.click(screen.getByRole('button', { name: '1. Project Submission' }))
+    expect(screen.getByText('Project Submission is available for reference only.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'I will remain as Portfolio Lead' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '5. Draft Preparation' })).toBeDisabled()
     await userEvent.type(screen.getByRole('textbox', { name: 'Search projects' }), 'not present')
     await waitFor(() => expect(screen.getByText('No matching projects.')).toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: 'Initiate New Project' }))

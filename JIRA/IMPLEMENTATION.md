@@ -8,6 +8,8 @@ Development update: BR-058 / BR-059 introduce a persistent synthetic SQLite Tech
 
 Development update: BR-050, BR-053, BR-074 and BR-077 add an editable synthetic SQLite Tech-to-Enterprise commentary dashboard. Fixed source headings, per-context records, version checks and transactional audit are implemented; actual KPI ingestion, Domains View, full role matrix, production reporting and publishing are not yet implemented.
 
+Development update: BR-060 adds persisted synthetic Technology self-lead confirmation and required team roles, with conditional stage transitions and transactional audit. Real routing, replacement lead and notifications remain gated. Acceptance not signed off.
+
 The partial GATE and TCT functional routes are linked to their specific Jira tasks in the development traceability detail panel; no static policy reference or completion count is promoted to complete. Focused browser-component tests have been added.
 
 Hosted Node 24 release validation has been configured; results must be verified for the current commit in GitHub Actions. SQLite fixture persistence tests have been expanded. No test gate is waived and no Jira items are marked complete.

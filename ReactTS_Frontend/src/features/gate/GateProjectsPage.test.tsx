@@ -7,7 +7,7 @@ import { useAuthStore } from '../../auth/auth-store'
 const PATH = '/api/v1/dev/gate/projects'
 const project = { id: 'TECH-2026-000001', title: 'Synthetic initiative', overview: 'Synthetic overview',
   portfolio: 'Technology', origin: 'New Initiative', submittedAt: '2026-12-13T10:00:00.000Z',
-  projectStatus: 'Initiation & Planning', workflowStage: 'portfolioLead' }
+  projectStatus: 'Initiation & Planning', workflowStage: 'portfolioLead', workstreamLeadId: null, productManagerId: null }
 
 function devSignIn() {
   signInWith([], { username: 'sqlite-dev-admin' })

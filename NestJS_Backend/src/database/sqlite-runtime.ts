@@ -7,6 +7,7 @@ import { ENTITIES } from './entities.js';
 import { TctCommentary } from '../modules/tct/tct-commentary.entity.js';
 import { migrateTctSqlite } from './tct-sqlite-migration.js';
 import { GateProject } from '../modules/gate/gate-project.entity.js';
+import { migrateGateTeamSqlite } from './gate-team-sqlite-migration.js';
 import { migrateGateSqlite } from './gate-sqlite-migration.js';
 import { SQLITE_APPLICATION_CONSTRAINTS, SQLITE_CONNECTION_PRAGMAS } from './sqlite-constraints.js';
 import { Role } from '../modules/access/role.entity.js';
@@ -15,7 +16,7 @@ import { User } from '../modules/identity/user.entity.js';
 import { SadDiagramDefaults } from '../modules/sad/sad.entities.js';
 
 export const SQLITE_DEV_USERNAME = 'sqlite-dev-admin';
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 /** Per-connection setup, including REPLACE protection for audit rows. */
 export function buildDevRuntimeSqliteConfig(env: Env) {
@@ -93,6 +94,7 @@ export async function prepareDevRuntimeSqlite(env: Env): Promise<void> {
     const version = await connection.execute<{ user_version: number }[]>('PRAGMA user_version');
     if (version[0]?.user_version === 1) await migrateGateSqlite(orm.em.fork());
     if (version[0]?.user_version === 1 || version[0]?.user_version === 2) await migrateTctSqlite(orm.em.fork());
+    if ([1, 2, 3].includes(version[0]?.user_version)) await migrateGateTeamSqlite(orm.em.fork());
     else if (version[0]?.user_version !== SCHEMA_VERSION) {
       throw new Error('Unrecognized SQLite development database version; no reset');
     }

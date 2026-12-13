@@ -1,11 +1,13 @@
 import { EntityManager } from '@mikro-orm/postgresql';
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { SQLITE_DEV_USERNAME } from '../../database/sqlite-runtime.js';
 import type { Principal } from '../access/principal.js';
 import { AuditLog } from '../audit/audit-log.entity.js';
 import { User } from '../identity/user.entity.js';
 import { GateProject } from './gate-project.entity.js';
-import { GateSubmissionSchema, nextTechnologyProjectId, type GateSubmission } from './gate-project.schemas.js';
+import { GateSubmissionSchema, nextTechnologyProjectId, type GateSubmission, type GateTeam } from './gate-project.schemas.js';
+
+import { teamAssignmentReady } from './domain/br60-team-assignment.js';
 
 /** Existing synthetic account only. Never use system-admin as production business authority. */
 @Injectable()
@@ -32,6 +34,51 @@ export class GateProjectsService {
     return project;
   }
 
+  async confirmLead(principal: Principal, id: string) {
+    const project = await this.get(principal, id);
+    if (project.proposedLeadId !== principal.user.id) throw new ForbiddenException('Only the proposed lead may confirm');
+    await this.em.fork().transactional(async em => {
+      const count = await em.nativeUpdate(GateProject, { id, initiatorId: principal.user.id, proposedLeadId: principal.user.id, workflowStage: 'portfolioLead' }, { workflowStage: 'projectTeam' });
+      if (count !== 1) throw new ConflictException('Portfolio Lead assignment is no longer pending');
+      em.create(AuditLog, { action: 'gate.lead.confirmed', actorUserId: principal.user.id, authMethod: principal.auth.method, sessionId: principal.auth.sessionId ?? null, resourceType: 'gate-project', resourceId: id,
+        changes: { before: { workflowStage: 'portfolioLead' }, after: { workflowStage: 'projectTeam', leadId: principal.user.id } },
+        metadata: { br: 'BR-060', jira: ['COC-2675', 'COC-2677'], notificationStatus: 'not-sent-development-only' } });
+      await em.flush();
+    });
+    return this.get(principal, id);
+  }
+
+  private async activeSyntheticStaff(em: EntityManager) {
+    return em.find(User, { status: 'active', isExternal: false, email: { $like: '%@example.invalid' } }, { orderBy: { firstName: 'asc', lastName: 'asc', id: 'asc' } });
+  }
+
+  async staff(principal: Principal, id: string) {
+    const project = await this.get(principal, id);
+    if (project.proposedLeadId !== principal.user.id || project.workflowStage !== 'projectTeam') throw new ConflictException('Confirm Portfolio Lead before assigning team');
+    const users = await this.activeSyntheticStaff(this.em.fork());
+    return users.map(user => ({ id: user.id, name: (user.firstName + ' ' + user.lastName).trim() || user.username }));
+  }
+
+  async assignTeam(principal: Principal, id: string, body: GateTeam) {
+    const project = await this.get(principal, id);
+    if (project.proposedLeadId !== principal.user.id) throw new ForbiddenException('Only the confirmed lead may assign team');
+    if (project.workflowStage !== 'projectTeam') throw new ConflictException('Team assignment is not pending');
+    await this.em.fork().transactional(async em => {
+      const active = (await this.activeSyntheticStaff(em)).map(user => user.id);
+      if (!teamAssignmentReady(project.proposedLeadId, body.workstreamLeadId, body.productManagerId, active, project.portfolio === 'Technology', project.initiatorId, false)) {
+        throw new BadRequestException('Both roles require active synthetic staff and valid segregation');
+      }
+      const count = await em.nativeUpdate(GateProject, { id, initiatorId: principal.user.id, proposedLeadId: principal.user.id, workflowStage: 'projectTeam' },
+        { workstreamLeadId: body.workstreamLeadId, productManagerId: body.productManagerId, workflowStage: 'architectureDiscovery' });
+      if (count !== 1) throw new ConflictException('Team assignment is no longer pending');
+      em.create(AuditLog, { action: 'gate.team.assigned', actorUserId: principal.user.id, authMethod: principal.auth.method, sessionId: principal.auth.sessionId ?? null, resourceType: 'gate-project', resourceId: id,
+        changes: { before: { workflowStage: 'projectTeam' }, after: { workflowStage: 'architectureDiscovery', ...body } },
+        metadata: { br: 'BR-060', jira: ['COC-2680', 'COC-2681'], notificationStatus: 'not-sent-development-only' } });
+      await em.flush();
+    });
+    return this.get(principal, id);
+  }
+
   async submit(principal: Principal, body: GateSubmission) {
     await this.authorize(principal);
     const input = GateSubmissionSchema.parse(body);
@@ -44,6 +91,7 @@ export class GateProjectsService {
       const id = nextTechnologyProjectId(year, existing.map(project => project.id));
       const project = em.create(GateProject, {
         id, ...input, initiatorId: principal.user.id, proposedLeadId: principal.user.id,
+        workstreamLeadId: null, productManagerId: null,
         submittedAt: now.toISOString(), projectStatus: 'Initiation & Planning', workflowStage: 'portfolioLead',
       });
       em.create(AuditLog, {

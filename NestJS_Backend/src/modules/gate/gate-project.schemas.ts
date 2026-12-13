@@ -25,3 +25,6 @@ export function nextTechnologyProjectId(year: number, existing: readonly string[
   if (last >= 999999) throw new Error('Project ID range exhausted');
   return prefix + String(last + 1).padStart(6, '0');
 }
+
+export const GateTeamSchema = z.strictObject({ workstreamLeadId: z.uuid(), productManagerId: z.uuid() });
+export type GateTeam = z.infer<typeof GateTeamSchema>;

@@ -18,6 +18,11 @@
 - 5 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
 
+## Development update — persisted self-lead and team assignment
+
+- Synthetic SQLite: confirm the proposed Technology initiator, assign both required active synthetic staff roles using the existing BR-060 policy, and record both changes atomically with audit entries. Stage progression is conditional and duplicate actions rejected. UI and API trace links added for COC-2675, COC-2677, COC-2680 and COC-2681.
+- Replacement lead, real staff mapping, nine portfolio routes and notifications remain blocked. No approval or completion checkbox changed. Hosted integration verification pending for this commit.
+
 ## Completion status
 
 | Metric | Count |

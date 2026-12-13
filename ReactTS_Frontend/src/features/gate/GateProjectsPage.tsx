@@ -6,7 +6,7 @@ import { Button, Dropdown, PageMessage, Tag, Textarea, TextField } from '../../c
 import { api } from '../../lib/api'
 import { BR_CHANGE_CLASS, canViewBrTracker } from '../traceability/br-change'
 import { useTraceStore } from '../traceability/trace-store'
-import { GateProjectSchema, GateProjectsSchema, type GateProject } from './gate-project.schemas'
+import { GateProjectSchema, GateProjectsSchema, GateStaffSchema, type GateProject } from './gate-project.schemas'
 
 const PATH = '/api/v1/dev/gate/projects'
 const KEY = ['gate', 'projects'] as const
@@ -18,15 +18,44 @@ function Trace({ ids }: { ids: string[] }) {
   return enabled ? <div className="flex flex-wrap gap-2">{ids.map(id => <Tag className={BR_CHANGE_CLASS} key={id}>{id}</Tag>)}</div> : null
 }
 
+function TeamAssignment({ project }: { project: GateProject }) {
+  const client = useQueryClient()
+  const [workstreamLeadId, setWorkstream] = useState('')
+  const [productManagerId, setProduct] = useState('')
+  const staff = useQuery({ queryKey: [...KEY, project.id, 'staff'], queryFn: () => api(PATH + '/' + project.id + '/staff', { schema: GateStaffSchema }) })
+  const assign = useMutation({
+    mutationFn: () => api(PATH + '/' + project.id + '/team', { method: 'POST', schema: GateProjectSchema, body: { workstreamLeadId, productManagerId } }),
+    onSuccess: async updated => { client.setQueryData([...KEY, project.id], updated); await client.invalidateQueries({ queryKey: KEY }) },
+  })
+  const options = (staff.data?.items ?? []).map(user => ({ value: user.id, label: user.name }))
+  return <section className="flex flex-col gap-3">
+    <h3 className="heading-4">Project Team Assignment</h3>
+    <Trace ids={['BR-060', 'COC-2680', 'COC-2681']} />
+    {staff.isPending && <p role="status">Loading synthetic staff…</p>}
+    {staff.isError && <PageMessage variant="error" title="Unable to load staff" />}
+    <Dropdown label="Workstream Lead" required value={workstreamLeadId} options={options} onValueChange={setWorkstream} disabled={!staff.isSuccess || assign.isPending} />
+    <Dropdown label="Product Manager" required value={productManagerId} options={options} onValueChange={setProduct} disabled={!staff.isSuccess || assign.isPending} />
+    {assign.isError && <PageMessage variant="error" title="Team assignment failed; reload and verify active staff." />}
+    <Button disabled={!workstreamLeadId || !productManagerId || !staff.isSuccess} loading={assign.isPending} onClick={() => assign.mutate()}>Submit Team Assignment</Button>
+    <p className="text-sm text-text-subdued">Synthetic staff only. Notifications and real staff routing are not enabled.</p>
+  </section>
+}
+
 function ProjectReference({ project }: { project: GateProject }) {
+  const client = useQueryClient()
+  const confirm = useMutation({
+    mutationFn: () => api(PATH + '/' + project.id + '/confirm-lead', { method: 'POST', schema: GateProjectSchema }),
+    onSuccess: async updated => { client.setQueryData([...KEY, project.id], updated); await client.invalidateQueries({ queryKey: KEY }) },
+  })
+  const currentStage = project.workflowStage === 'portfolioLead' ? 1 : project.workflowStage === 'projectTeam' ? 2 : 3
   return <section className="flex flex-col gap-4 rounded-card border border-divider-default p-4">
     <h2 className="heading-3">{project.id} — {project.title}</h2>
     <Tag>{project.projectStatus}</Tag>
     <ol aria-label="Workflow progress" className="grid gap-2 md:grid-cols-7">
       {['Project Submission', 'Portfolio Lead Assignment', 'Project Team Assignment', 'Architecture Discovery Workshop', 'Draft Preparation', 'Project Approval', 'Financial Charge Code'].map((stage, index) =>
-        <li key={stage} aria-current={index === 1 ? 'step' : undefined} className="rounded-card border border-divider-default p-2 text-sm">
+        <li key={stage} aria-current={index === currentStage ? 'step' : undefined} className="rounded-card border border-divider-default p-2 text-sm">
           <span className="font-semibold">{index + 1}. {stage}</span>
-          <p className="text-text-subdued">{index === 0 ? 'Completed · Reference only' : index === 1 ? 'Current · Assignment pending' : 'Locked'}</p>
+          <p className="text-text-subdued">{index < currentStage ? 'Completed · Reference only' : index === currentStage ? (currentStage === 3 ? 'Current · Workshop pending' : 'Current · Assignment pending') : index === 4 && currentStage === 3 ? 'Parallel · Draft preparation pending' : 'Locked'}</p>
         </li>)}
     </ol>
     <PageMessage variant="informative" title="Project Submission is available for reference only." />
@@ -34,10 +63,18 @@ function ProjectReference({ project }: { project: GateProject }) {
       <div><dt className="font-semibold">Portfolio</dt><dd>{project.portfolio}</dd></div>
       <div><dt className="font-semibold">Initiative Origin</dt><dd>{project.origin}</dd></div>
       <div><dt className="font-semibold">Submitted at (Malaysia time)</dt><dd>{new Intl.DateTimeFormat('en-MY', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date(project.submittedAt))}</dd></div>
-      <div><dt className="font-semibold">Portfolio Lead</dt><dd>Initiator proposed; confirmation pending</dd></div>
+      <div><dt className="font-semibold">Portfolio Lead</dt><dd>{project.workflowStage === 'portfolioLead' ? 'Initiator proposed; confirmation pending' : 'Initiator confirmed'}</dd></div>
       <div className="md:col-span-2"><dt className="font-semibold">Project Overview</dt><dd className="whitespace-pre-wrap break-words">{project.overview}</dd></div>
     </dl>
-    <PageMessage variant="warning" title="Further assignment and approval actions are not yet available." />
+    {project.workflowStage === 'portfolioLead' && <section className="flex flex-col gap-3">
+      <h3 className="heading-4">Portfolio Lead Assignment</h3>
+      <Trace ids={['BR-060', 'COC-2675', 'COC-2677']} />
+      <Button loading={confirm.isPending} onClick={() => confirm.mutate()}>I will remain as Portfolio Lead</Button>
+      {confirm.isError && <PageMessage variant="error" title="Lead confirmation failed" />}
+      <PageMessage variant="warning" title="Replacement Portfolio Lead requires approved routing and notification configuration." />
+    </section>}
+    {project.workflowStage === 'projectTeam' && <TeamAssignment key={project.id} project={project} />}
+    {project.workflowStage === 'architectureDiscovery' && <><PageMessage variant="success" title="Required project roles assigned" /><PageMessage variant="warning" title="Architecture workshop and draft preparation are not yet available." /></>}
   </section>
 }
 

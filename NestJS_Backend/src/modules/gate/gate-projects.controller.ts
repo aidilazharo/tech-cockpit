@@ -5,12 +5,12 @@ import { ZodBody, ZodParam } from '../../common/zod/index.js';
 import { AuditResource, Authenticated, CurrentPrincipal } from '../access/decorators.js';
 import type { Principal } from '../access/principal.js';
 import type { GateProject } from './gate-project.entity.js';
-import { GateProjectIdSchema, GateSubmissionSchema, type GateSubmission } from './gate-project.schemas.js';
+import { GateProjectIdSchema, GateSubmissionSchema, type GateSubmission, GateTeamSchema, type GateTeam } from './gate-project.schemas.js';
 import { GateProjectsService } from './gate-projects.service.js';
 
 function view(project: GateProject) {
   return { id: project.id, title: project.title, overview: project.overview, portfolio: project.portfolio,
-    origin: project.origin, submittedAt: project.submittedAt, projectStatus: project.projectStatus, workflowStage: project.workflowStage };
+    origin: project.origin, submittedAt: project.submittedAt, projectStatus: project.projectStatus, workflowStage: project.workflowStage, workstreamLeadId: project.workstreamLeadId, productManagerId: project.productManagerId };
 }
 function trace(response: Response, br: string, jira: string) {
   response.set('Cache-Control', 'no-store');
@@ -39,6 +39,30 @@ export class GateProjectsController {
   async get(@CurrentPrincipal() principal: Principal, @ZodParam('id', GateProjectIdSchema) id: string, @Res({ passthrough: true }) res: Response) {
     const project = await this.projects.get(principal, id);
     trace(res, 'BR-058', 'COC-2658, COC-2660');
+    return view(project);
+  }
+
+  @Post(':id/confirm-lead')
+  @Authenticated('Confirm own proposed Technology lead in synthetic development')
+  async confirmLead(@CurrentPrincipal() principal: Principal, @ZodParam('id', GateProjectIdSchema) id: string, @Res({ passthrough: true }) res: Response) {
+    const project = await this.projects.confirmLead(principal, id);
+    trace(res, 'BR-060', 'COC-2675, COC-2677');
+    return view(project);
+  }
+
+  @Get(':id/staff')
+  @Authenticated('Read active synthetic staff for own pending project team')
+  async staff(@CurrentPrincipal() principal: Principal, @ZodParam('id', GateProjectIdSchema) id: string, @Res({ passthrough: true }) res: Response) {
+    const items = await this.projects.staff(principal, id);
+    trace(res, 'BR-060', 'COC-2680, COC-2681');
+    return { items };
+  }
+
+  @Post(':id/team')
+  @Authenticated('Assign both required roles for own confirmed Technology project')
+  async team(@CurrentPrincipal() principal: Principal, @ZodParam('id', GateProjectIdSchema) id: string, @ZodBody(GateTeamSchema) body: GateTeam, @Res({ passthrough: true }) res: Response) {
+    const project = await this.projects.assignTeam(principal, id, body);
+    trace(res, 'BR-060', 'COC-2680, COC-2681');
     return view(project);
   }
 

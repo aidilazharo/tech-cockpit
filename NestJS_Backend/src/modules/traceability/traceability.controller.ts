@@ -26,6 +26,7 @@ const TCT_REPORTING = { uiPath: '/dev/tct/tech-to-enterprise', apiPath: '/api/v1
 const BUSINESS_LINKS: Record<string, { jiraIds: string[]; destination: typeof GATE_PROJECTS; source: string }> = {
   'BR-058': { jiraIds: ['COC-2658', 'COC-2660'], destination: GATE_PROJECTS, source: 'NestJS_Backend/src/modules/gate/gate-projects.controller.ts' },
   'BR-059': { jiraIds: ['COC-2666', 'COC-2669'], destination: GATE_PROJECTS, source: 'NestJS_Backend/src/modules/gate/gate-projects.controller.ts' },
+  'BR-060': { jiraIds: ['COC-2675', 'COC-2677', 'COC-2680', 'COC-2681'], destination: GATE_PROJECTS, source: 'NestJS_Backend/src/modules/gate/gate-projects.controller.ts' },
   'BR-050': { jiraIds: ['COC-2579', 'COC-2580', 'COC-2582'], destination: TCT_REPORTING, source: 'NestJS_Backend/src/modules/tct/tct-commentary.controller.ts' },
   'BR-053': { jiraIds: ['COC-2610'], destination: TCT_REPORTING, source: 'NestJS_Backend/src/modules/tct/tct-commentary.controller.ts' },
   'BR-074': { jiraIds: ['COC-2809'], destination: TCT_REPORTING, source: 'NestJS_Backend/src/modules/tct/tct-commentary.controller.ts' },

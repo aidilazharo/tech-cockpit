@@ -9,6 +9,15 @@
 - Initial tracker snapshot: 2026-12-13
 - Delivery readiness: Deferred — future integration; verify source-defined prerequisites before implementation.
 
+
+## Development update — 2026-12-13
+
+- Initial domain slice: Require verified integration and valid controlled function and period tags alongside independent inclusion/access checks.
+- Jira references: COC-2914, COC-2917, COC-2918, COC-2919.
+- [Policy](../NestJS_Backend/src/modules/tct/domain/br83-pmo-tag-validation.ts) · [Unit test cases](../NestJS_Backend/src/modules/tct/domain/br83-pmo-tag-validation.spec.ts).
+- 6 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
+- No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
+
 ## Completion status
 
 | Metric | Count |

@@ -9,6 +9,15 @@
 - Initial tracker snapshot: 2026-12-13
 - Delivery readiness: Unverified — review source requirements and dependencies before implementation.
 
+
+## Development update — 2026-12-13
+
+- Initial domain slice: Guard reporting actions using verified permission and scope; ExCo Viewer is read-only and cannot read drafts.
+- Jira references: COC-2819, COC-2821, COC-2822.
+- [Policy](../NestJS_Backend/src/modules/tct/domain/br75-reporting-access.ts) · [Unit test cases](../NestJS_Backend/src/modules/tct/domain/br75-reporting-access.spec.ts).
+- 7 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
+- No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
+
 ## Completion status
 
 | Metric | Count |

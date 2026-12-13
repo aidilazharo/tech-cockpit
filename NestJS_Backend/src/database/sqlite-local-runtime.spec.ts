@@ -74,9 +74,16 @@ describe('Local SQLite runtime', () => {
       await submit().send({ ...payload, title: '' }).expect(400);
       await submit().send({ ...payload, portfolio: 'Operations' }).expect(400);
       await submit().send({ ...payload, origin: 'Strategy Plan Y2027' }).expect(400);
+      const initiation = projectPath + '/initiation-draft';
+      const draftPut = (path: string) => request(server).put(path).set('Host', 'localhost:5173').set('Origin', env.APP_BASE_URL).set('Cookie', cookies);
+      const draftGet = (path: string) => request(server).get(path).set('Host', 'localhost:5173').set('Cookie', cookies);
+      await draftGet(initiation).expect(200, { revision: 0, updatedAt: null, data: null });
+      await draftPut(initiation).send({ revision: 0, data: payload }).expect(200);
+      await draftPut(initiation).send({ revision: 0, data: payload }).expect(409);
       const first = await submit().send(payload).expect('X-BR-ID', 'BR-059').expect(201);
       expect(first.body).toMatchObject({ title: payload.title, workflowStage: 'portfolioLead', projectStatus: 'Initiation & Planning' });
       expect(first.body.id).toMatch(/^TECH-\d{4}-000001$/);
+      await draftGet(initiation).expect(200, { revision: 0, updatedAt: null, data: null });
       const second = await submit().send({ ...payload, title: 'Second request' }).expect(201);
       expect(second.body.id).toMatch(/^TECH-\d{4}-000002$/);
       const list = await request(server).get(projectPath).set('Host', 'localhost:5173').set('Cookie', cookies).expect('X-BR-ID', 'BR-058').expect(200);
@@ -85,6 +92,7 @@ describe('Local SQLite runtime', () => {
       await request(server).get(projectPath + '/TECH-2000-999999').set('Host', 'localhost:5173').set('Cookie', cookies).expect(404);
       const projectDetail = projectPath + '/' + first.body.id;
       const post = (suffix: string) => request(server).post(projectDetail + suffix).set('Host', 'localhost:5173').set('Origin', env.APP_BASE_URL).set('Cookie', cookies);
+      await draftGet(projectDetail + '/draft').expect(409);
       const team = { workstreamLeadId: me.body.user.id, productManagerId: me.body.user.id };
       await post('/team').send(team).expect(409);
       const replacements = await request(server).get(projectDetail + '/replacement-candidates').set('Host', 'localhost:5173').set('Cookie', cookies).expect(200);
@@ -101,6 +109,12 @@ describe('Local SQLite runtime', () => {
       expect(assigned.body).toMatchObject({ workflowStage: 'architectureDiscovery', projectStatus: 'Initiation & Planning', ...team });
       await post('/team').send(team).expect(409);
       await request(server).get(projectDetail).set('Host', 'localhost:5173').set('Cookie', cookies).expect(200, assigned.body);
+      const approvalDraft = { overview: payload.overview, programme: '', category: '', sponsor: '', businessOwner: '', businessProductOwner: '', costCentre: '', start: '', end: '', benefitsAnswer: 'No', benefitsJustification: 'Synthetic justification', benefits: [], delivery: [] };
+      await draftGet(projectDetail + '/draft').expect(200, { revision: 0, updatedAt: null, data: null });
+      await draftPut(projectDetail + '/draft').send({ revision: 0, data: approvalDraft }).expect(200);
+      await draftPut(projectDetail + '/draft').send({ revision: 0, data: approvalDraft }).expect(409);
+      const loadedDraft = await draftGet(projectDetail + '/draft').expect(200);
+      expect(loadedDraft.body).toMatchObject({ revision: 1, data: approvalDraft });
       const tctPath = '/api/v1/dev/tct/commentary';
       const options = await request(server).get(tctPath + '/options').set('Host', 'localhost:5173').set('Cookie', cookies).expect(200);
       expect(options.body.layout.map((group: { cards: unknown[] }) => group.cards.length)).toEqual([4, 5, 4, 4]);

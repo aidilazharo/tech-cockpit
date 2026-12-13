@@ -37,7 +37,7 @@
 
 ## Implementation-first draft increment
 
-- Initiation draft SQLite save/restore endpoint with revision checks, user scope and audit; local autosave retained. Submission clears saved SQLite draft. Automatic server synchronization still pending.
+- Initiation draft SQLite save/restore endpoint with revision checks, user scope and audit; local autosave retained. Submission clears saved SQLite draft. Debounced SQLite autosave is enabled after matching or explicitly resolving the local and server draft; revision conflicts stop synchronization. Regression cases prepared, not executed.
 
 ## Completion status
 

@@ -29,6 +29,9 @@ describe('GATE / PMO persisted project workflow', () => {
     const api = mockApi()
     devSignIn()
     api.on('GET ' + PATH, json(200, { items: [] }))
+    api.on('GET ' + PATH + '/options', json(200, { portfolios: [{ portfolio: 'Technology', available: true, leadName: null, leadEmail: null, initiatives: [] }] }))
+    api.on('GET ' + PATH + '/initiation-draft', json(200, { revision: 0, updatedAt: null, data: null }))
+    api.on('PUT ' + PATH + '/initiation-draft', call => json(200, { ...(call.body as {data: unknown}), revision: 1, updatedAt: '2026-12-13T10:00:00.000Z' }))
     renderRoute('/dev/gate/projects')
     const title = await screen.findByRole('textbox', { name: 'Project Title' })
     await userEvent.type(title, 'Synthetic draft')
@@ -48,6 +51,9 @@ describe('GATE / PMO persisted project workflow', () => {
     devSignIn()
     let created = false
     api.on('GET ' + PATH, () => json(200, { items: created ? [project] : [] }))
+    api.on('GET ' + PATH + '/options', json(200, { portfolios: [{ portfolio: 'Technology', available: true, leadName: null, leadEmail: null, initiatives: [] }] }))
+    api.on('GET ' + PATH + '/initiation-draft', json(200, { revision: 0, updatedAt: null, data: null }))
+    api.on('PUT ' + PATH + '/initiation-draft', call => json(200, { ...(call.body as {data: unknown}), revision: 1, updatedAt: '2026-12-13T10:00:00.000Z' }))
     api.on('POST ' + PATH, call => {
       expect(call.body).toEqual({ title: project.title, overview: project.overview, portfolio: 'Technology', origin: 'New Initiative' })
       created = true
@@ -59,7 +65,7 @@ describe('GATE / PMO persisted project workflow', () => {
     expect(submit).toBeDisabled()
     await userEvent.type(screen.getByRole('textbox', { name: 'Project Title' }), project.title)
     await userEvent.type(screen.getByRole('textbox', { name: 'Project Overview' }), project.overview)
-    expect(submit).toBeEnabled()
+    await waitFor(() => expect(submit).toBeEnabled())
     await userEvent.click(submit)
     await screen.findByRole('heading', { name: project.id + ' — ' + project.title })
     expect(screen.queryByRole('button', { name: 'Submit Project Request' })).not.toBeInTheDocument()

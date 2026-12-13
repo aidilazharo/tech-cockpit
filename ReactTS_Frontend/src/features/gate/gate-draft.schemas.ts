@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 const date = z.union([z.literal(''), z.iso.date()]);
 export const InitiationData = z.strictObject({
-  title: z.string().max(200), overview: z.string().max(10000), portfolio: z.string().max(100),
+  title: z.string().max(200), overview: z.string().max(10000), portfolio: z.enum(['Agency Distribution','Partnership Distribution','Corporate Solution','Health and Claims','Marketing','Operations','Technology','Risk and Compliance','Finance and Actuarial']),
   origin: z.enum(['New Initiative', 'Strategy Plan Y2027']).optional(), strategyProjectId: z.string().max(100).optional(),
 });
 export const ApprovalData = z.strictObject({

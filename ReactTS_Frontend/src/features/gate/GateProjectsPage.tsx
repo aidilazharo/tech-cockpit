@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { GateDraftWorkspace } from './GateDraftWorkspace'
 import { InitiationRecord } from './gate-draft.schemas'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -38,6 +38,9 @@ function isPrefs(value: unknown): value is NavigationPrefs {
   return typeof p.collapsed === 'boolean' && Array.isArray(p.recent) && p.recent.every(id => typeof id === 'string') &&
     Array.isArray(p.favorites) && p.favorites.every(id => typeof id === 'string')
 }
+const equalDraft = (left: InitiationDraft, right: InitiationDraft) =>
+  left.title === right.title && left.overview === right.overview && left.portfolio === right.portfolio &&
+  (left.origin ?? 'New Initiative') === (right.origin ?? 'New Initiative') && (left.strategyProjectId ?? '') === (right.strategyProjectId ?? '')
 const hasDraft = (draft: InitiationDraft) => !!(draft.title || draft.overview || draft.portfolio !== 'Technology' || draft.origin === 'Strategy Plan Y2027')
 const STAGE_NAMES = ['Project Submission', 'Portfolio Lead Assignment', 'Project Team Assignment', 'Architecture Discovery Workshop', 'Draft Preparation', 'Project Approval', 'Financial Charge Code'] as const
 const PORTFOLIOS = ['Agency Distribution', 'Partnership Distribution', 'Corporate Solution', 'Health and Claims',
@@ -109,7 +112,7 @@ function ProjectReference({ project }: { project: GateProject }) {
       <div><dt className="font-semibold">Portfolio</dt><dd>{project.portfolio}</dd></div>
       <div><dt className="font-semibold">Initiative Origin</dt><dd>{project.origin}</dd></div>
       <div><dt className="font-semibold">Submitted at (Malaysia time)</dt><dd>{new Intl.DateTimeFormat('en-MY', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kuala_Lumpur' }).format(new Date(project.submittedAt))}</dd></div>
-      <div><dt className="font-semibold">Portfolio Lead</dt><dd>{project.workflowStage === 'portfolioLead' ? 'Initiator proposed; confirmation pending' : project.leadIsInitiator === false ? 'Replacement assigned' : 'Initiator confirmed'}</dd></div>
+      <div><dt className="font-semibold">Portfolio Lead</dt><dd>{project.portfolio !== 'Technology' ? (project.workflowStage === 'portfolioLead' ? 'Configured lead; confirmation pending' : 'Configured lead confirmed') : project.workflowStage === 'portfolioLead' ? 'Initiator proposed; confirmation pending' : project.leadIsInitiator === false ? 'Replacement assigned' : 'Initiator confirmed'}</dd></div>
       <div className="md:col-span-2"><dt className="font-semibold">Project Overview</dt><dd className="whitespace-pre-wrap break-words">{project.overview}</dd></div>
     </dl>
     {!isReference && canConfirm && project.workflowStage === 'portfolioLead' && <section className="flex flex-col gap-3">
@@ -141,23 +144,55 @@ function ProjectSubmission({ draft, onDraft, saved, onSubmitted, onSubmitting }:
   const client = useQueryClient()
   const KEY = useGateKey()
   const { title, overview, portfolio } = draft
-  const storedDraft = useQuery({ queryKey: [...KEY, 'initiation-draft'], queryFn: () => api(PATH + '/initiation-draft', { schema: InitiationRecord }) })
-  const saveStoredDraft = useMutation({ mutationFn: () => api(PATH + '/initiation-draft', { method: 'PUT', schema: InitiationRecord, body: { revision: storedDraft.data?.revision ?? 0, data: draft } }), onSuccess: record => client.setQueryData([...KEY,'initiation-draft'],record) })
+  const storedDraft = useQuery({ queryKey: [...KEY, 'initiation-draft'], queryFn: () => api(PATH + '/initiation-draft', { schema: InitiationRecord }), staleTime: Infinity, refetchOnWindowFocus: false })
+  const [syncEnabled,setSyncEnabled] = useState(false)
+  const saveStoredDraft = useMutation({
+    mutationFn: (value: { revision: number; data: InitiationDraft }) => api(PATH + '/initiation-draft', { method: 'PUT', schema: InitiationRecord, body: value }),
+    onSuccess: record => client.setQueryData([...KEY,'initiation-draft'],record),
+    onError: () => setSyncEnabled(false),
+  })
+  useEffect(() => {
+    if (!storedDraft.data || syncEnabled || saveStoredDraft.isError) return
+    if (storedDraft.data.data === null || equalDraft(storedDraft.data.data, draft)) setSyncEnabled(true)
+  }, [storedDraft.data, syncEnabled, draft, saveStoredDraft.isError])
   const options = useQuery({ queryKey: [...KEY, 'options'], queryFn: () => api(PATH + '/options', { schema: GateOptionsSchema }) })
   const route = options.data?.portfolios.find(item => item.portfolio === portfolio)
   const initiatives = route?.initiatives ?? []
   const origin = initiatives.length && draft.origin === 'Strategy Plan Y2027' ? draft.origin : 'New Initiative'
   const strategy = initiatives.find(item => item.id === draft.strategyProjectId)
-  const ready = !!title.trim() && !!overview.trim() && (route?.available ?? portfolio === 'Technology') && (origin === 'New Initiative' || !!strategy)
+  const ready = !!title.trim() && !!overview.trim() && options.isSuccess && !!route?.available && (origin === 'New Initiative' || !!strategy)
   const submit = useMutation({
     mutationFn: () => api(PATH, { method: 'POST', schema: GateProjectSchema, body: { title, overview, portfolio, origin, ...(origin === 'Strategy Plan Y2027' && strategy ? { strategyProjectId: strategy.id } : {}) } }),
     onMutate: () => onSubmitting(true),
     onSuccess: async project => {
+      client.setQueryData([...KEY,'initiation-draft'], { revision: 0, updatedAt: null, data: null })
       onSubmitted(project.id)
       await client.invalidateQueries({ queryKey: KEY })
     },
     onSettled: () => onSubmitting(false),
   })
+  useEffect(() => {
+    if (!syncEnabled || !storedDraft.data || saveStoredDraft.isPending || saveStoredDraft.isError || submit.isPending || submit.isSuccess) return
+    const current = storedDraft.data
+    if (current.data ? equalDraft(current.data, draft) : !hasDraft(draft)) return
+    const timer = window.setTimeout(() => saveStoredDraft.mutate({ revision: current.revision, data: draft }), 750)
+    return () => window.clearTimeout(timer)
+  }, [syncEnabled, storedDraft.data, draft, saveStoredDraft, submit.isPending, submit.isSuccess])
+  async function saveExplicitly() {
+    const latest = await storedDraft.refetch()
+    if (!latest.isSuccess || !latest.data) return
+    if (latest.data.data && !equalDraft(latest.data.data, draft) && !window.confirm('Replace the saved SQLite draft with the current local draft?')) return
+    setSyncEnabled(true)
+    saveStoredDraft.mutate({ revision: latest.data.revision, data: draft })
+  }
+  async function restoreExplicitly() {
+    const latest = await storedDraft.refetch()
+    if (!latest.isSuccess || !latest.data?.data) return
+    if (hasDraft(draft) && !equalDraft(latest.data.data, draft) && !window.confirm('Replace current draft with saved SQLite draft?')) return
+    saveStoredDraft.reset()
+    onDraft(latest.data.data)
+    setSyncEnabled(true)
+  }
   return <form className="flex flex-col gap-4 rounded-card border border-divider-default p-4" onSubmit={event => { event.preventDefault(); if (ready && !submit.isPending && !saveStoredDraft.isPending) submit.mutate() }}>
     <h2 className="heading-3">Project Submission</h2>
     <Trace ids={['BR-059', 'COC-2666', 'COC-2669']} />
@@ -170,10 +205,12 @@ function ProjectSubmission({ draft, onDraft, saved, onSubmitted, onSubmitting }:
     {origin === 'Strategy Plan Y2027' && <Dropdown label="Strategy Plan project" required value={strategy?.id ?? ''} options={initiatives.map(item => ({ value: item.id, label: item.title }))} onValueChange={value => onDraft({ ...draft, strategyProjectId: value })} disabled={submit.isPending} />}
     {options.isError && <PageMessage variant="warning" title="Configured initiation options could not be loaded" />}
     <p role="status" className="text-sm text-text-subdued">{hasDraft(draft) ? (saved ? 'Draft saved on this device' : 'Draft not saved: browser storage unavailable. Keep this page open.') : 'Start a project request'}</p>
-    <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!storedDraft.isSuccess || saveStoredDraft.isPending || submit.isPending} onClick={()=>saveStoredDraft.mutate()}>Save draft to SQLite</Button>
-      {storedDraft.data?.data && <Button type="button" variant="secondary" disabled={saveStoredDraft.isPending || submit.isPending} onClick={()=>{if(storedDraft.data?.data && (!hasDraft(draft)||window.confirm('Replace current draft with saved SQLite draft?')))onDraft(storedDraft.data.data)}}>Restore SQLite draft</Button>}</div>
+    <div className="flex flex-wrap gap-2"><Button type="button" variant="secondary" disabled={!storedDraft.isSuccess || saveStoredDraft.isPending || submit.isPending} onClick={()=>void saveExplicitly()}>Save draft to SQLite</Button>
+      {storedDraft.data?.data && <Button type="button" variant="secondary" disabled={saveStoredDraft.isPending || submit.isPending} onClick={()=>void restoreExplicitly()}>Restore SQLite draft</Button>}</div>
+    {storedDraft.data?.data && !syncEnabled && <PageMessage variant="informative" title="SQLite and local drafts differ. Restore the saved draft or explicitly replace it to resume autosave." />}
     {saveStoredDraft.isError && <PageMessage variant="error" title="SQLite draft save failed or changed; local draft retained." />}
-    {saveStoredDraft.isSuccess && <p role="status">SQLite draft saved.</p>}
+    {saveStoredDraft.isPending && <p role="status">Saving SQLite draft…</p>}
+    {storedDraft.data?.data && equalDraft(storedDraft.data.data, draft) && <p role="status">SQLite draft saved.</p>}
     {submit.isError && <PageMessage variant="error" title="Project submission failed" />}
     <div className="flex justify-end"><Button type="submit" loading={submit.isPending} disabled={!ready || saveStoredDraft.isPending}>Submit Project Request</Button></div>
   </form>

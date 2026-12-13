@@ -9,6 +9,15 @@
 - Initial tracker snapshot: 2026-12-13
 - Delivery readiness: Unverified — review source requirements and dependencies before implementation.
 
+
+## Development update — 2026-12-13
+
+- Initial domain slice: Validate explicit KPI provenance and preserve a non-colour RAG label; do not substitute an unknown source.
+- Jira references: COC-2851, COC-2853, COC-2854, COC-2855.
+- [Policy](../NestJS_Backend/src/modules/tct/domain/br78-kpi-provenance.ts) · [Unit test cases](../NestJS_Backend/src/modules/tct/domain/br78-kpi-provenance.spec.ts).
+- 4 isolated JavaScript policy checks passed in the authoring runtime; committed Vitest tests, TypeScript compilation, lint, integration, QA/UAT and repository-wide coverage not run (dependencies unavailable).
+- No live endpoint, database, UI or permission changes. Remaining acceptance criteria and integration pending; all Jira completion boxes remain unchecked. WIP push explicitly requested; full-suite gate unsatisfied. No PR.
+
 ## Completion status
 
 | Metric | Count |

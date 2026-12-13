@@ -1,0 +1,4 @@
+/** BR-078 / COC-2851, COC-2853, COC-2854, COC-2855. Validate explicit KPI provenance and preserve a non-colour RAG label; do not substitute an unknown source.
+ * Pure policy; trusted server facts only. Not a live integration or authorization layer.
+ */
+export function kpiPresentation(value: string | null, definition: {verified:boolean;source:string;owner:string;frequency:string;rule:string;manual:boolean}, rag: {label:string;version:string;effectiveDate:string} | null){if(!definition.verified||![definition.source,definition.owner,definition.frequency,definition.rule].every(x=>x.trim().length>0))return null;if(rag!==null&&(!['Red','Amber','Green'].includes(rag.label)||!rag.version.trim()||!rag.effectiveDate.trim()))return null;return {value,source:definition.source,owner:definition.owner,frequency:definition.frequency,rule:definition.rule,manual:definition.manual,rag};}

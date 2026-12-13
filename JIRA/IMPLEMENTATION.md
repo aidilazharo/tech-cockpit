@@ -7,7 +7,32 @@
 - Epic: [COC-2646](coc-2646.md)
 - Source: Jira (1).csv; issue descriptions and criteria are preserved in the linked Markdown files.
 - Initial tracker snapshot: 2026-12-13
-- Delivery readiness: Unverified — review source requirements and dependencies before implementation.
+- Delivery readiness: In progress — isolated backend policy tested; integration and full verification outstanding.
+
+## Development update — 2026-12-13
+
+Status: **In progress — backend domain policy implemented and tested in isolation; integration and delivery verification pending.**
+
+### Implemented slice
+
+- COC-2646: exact decimal MYR eligibility (strictly below RM250,000); unknown/invalid amounts fail closed.
+- COC-2648: ordered stage prerequisites; architecture discovery and draft preparation run in parallel after team assignment; mandatory omissions disable progression.
+- COC-2649 / COC-2652: completed stages are reference-only; read and action authorization are independent; locked package submission, sequential EA/EXCO approval, TBP and conditional date confirmation gate Finance; Execution requires authorized Finance completion and charge-code evidence. Closure/Completed transitions remain undefined.
+- Implementation: [lifecycle.ts](../NestJS_Backend/src/modules/gate/domain/lifecycle.ts).
+- Automated test cases: [lifecycle.spec.ts](../NestJS_Backend/src/modules/gate/domain/lifecycle.spec.ts).
+
+### Proposed mapping and pending decisions (COC-2650)
+
+The Jira source proposes representing Pending Review, Pending Approval, Pending Date Confirmation and Pending Finance Action as workflow/assignment state rather than Project Status, to reconcile §30 with §35A. This is **not approved**. The domain code keeps decision and prerequisite facts separate from the four controlled project statuses; the exact pending labels, authorization, and final disposition await BA confirmation. Finance/PIC policy remains fail-closed until resolved. No alternative route or closure/completed transition has been assumed.
+
+### Evidence and limitations
+
+- Node.js 22.16.0: strict TypeScript compilation of the standalone domain module succeeded.
+- The ten lifecycle test cases passed using Node's built-in test runner (the same test bodies with the Vitest runner import replaced locally); isolated compiled module line, branch and function coverage: 100%.
+- The repository-native Vitest suite, NestJS/React builds, lint, database integration, security verification, QA/UAT and the repository-wide 99% coverage gate have **not** been verified; network access prevented cloning/installing dependencies.
+- No endpoint, persistence, UI, permission grant or production workflow was activated by this isolated slice. The existing application design remains unchanged.
+- Work-in-progress branch delivery only; no PR or merge. The user requested a direct BR branch push. The normal full-suite push gate has not been satisfied.
+- All eight Jira completion checkboxes remain unchecked until their full acceptance criteria and evidence are satisfied; original exported Jira statuses are unchanged.
 
 ## Completion status
 

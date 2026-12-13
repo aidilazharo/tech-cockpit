@@ -22,14 +22,14 @@ function Dashboard({ options, userId }: { options: ReportingOptions; userId: str
   const [context, setContext] = useTctReportingContext(userId, options)
   const [editing, setEditing] = useState<Editing | null>(null)
   const valid = contextAvailable(context, options)
-  const queryKey = [...KEY, context] as const
+  const queryKey = [...KEY, userId, context] as const
   const data = useQuery({ queryKey, enabled: valid, queryFn: () => api(PATH + '?' + new URLSearchParams(context).toString(), { schema: NotesSchema }) })
   const mutation = useMutation({
     mutationFn: (draft: Editing) => api(PATH, { method: 'PUT', schema: NoteSchema, body: {
       ...draft.context, section: draft.section, card: draft.card, text: draft.text, revision: draft.revision,
     } }),
     onSuccess: async (_saved, draft) => {
-      await client.invalidateQueries({ queryKey: [...KEY, draft.context] })
+      await client.invalidateQueries({ queryKey: [...KEY, userId, draft.context] })
       setEditing(null)
     },
   })
@@ -48,7 +48,7 @@ function Dashboard({ options, userId }: { options: ReportingOptions; userId: str
             {section === '1/5' && <p className="text-sm text-text-subdued">KPI data unavailable</p>}
             {section === '2/5' && !editablePerformance ? <p className="text-sm text-text-subdued">{card.id === 'expense' ? 'Actual: awaiting verified Expense Ratio result' : 'Target / Actual: not available'}</p> :
               <><p className="min-h-12 whitespace-pre-wrap break-words text-sm">{note?.text || 'No commentary recorded.'}</p>
-                <Button variant="tertiary" size="md" aria-label={'Edit ' + card.label} disabled={!data.isSuccess} onClick={() => { mutation.reset(); setEditing({ context: { ...context }, section, card: card.id, label: card.label, text: note?.text ?? '', revision: note?.revision ?? 0 }) }}>Edit</Button></>}
+                <Button variant="tertiary" size="md" aria-label={'Edit ' + card.label} disabled={!data.isSuccess || !!editing || mutation.isPending} onClick={() => { mutation.reset(); setEditing({ context: { ...context }, section, card: card.id, label: card.label, text: note?.text ?? '', revision: note?.revision ?? 0 }) }}>Edit</Button></>}
           </article>
         })}
       </div>

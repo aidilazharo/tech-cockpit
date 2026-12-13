@@ -8,7 +8,7 @@ import { syntheticReportingIdentityAllowed, syntheticReportingActionAllowed, typ
 import { updateCommentary } from './domain/br50-commentary.js';
 import { isEditableCommentaryCard, isPerformanceCommentaryCard } from './tct-reporting-options.js';
 import { TctCommentary } from './tct-commentary.entity.js';
-import { commentaryKey, validContext, reportingOptions, type CommentaryInput, type ReportingContext } from './tct-commentary.schemas.js';
+import { CommentaryInputSchema, commentaryKey, validContext, reportingOptions, type CommentaryInput, type ReportingContext } from './tct-commentary.schemas.js';
 
 /** Synthetic development account only. Production and domain-specific roles are not enabled. */
 @Injectable()
@@ -40,6 +40,7 @@ export class TctCommentaryService {
 
   async save(principal: Principal, input: CommentaryInput) {
     await this.authorize(principal, 'edit-narrative');
+    if (!CommentaryInputSchema.safeParse(input).success) throw new BadRequestException('Invalid commentary input');
     const { year, month, function: fn, section, card, revision, text } = input;
     const context = { year, month, function: fn };
     if (!validContext(context)) throw new BadRequestException('Unknown reporting context');

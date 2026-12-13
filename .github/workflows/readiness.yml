@@ -42,7 +42,7 @@ jobs:
       - run: npm run db:sqlite -- smoke
       - run: npm run db:sqlite -- prepare
       - name: Run SQLite and driver selection tests
-        run: npx --no-install vitest run --project unit src/database/dev-sqlite.spec.ts src/database/sqlite-constraints.spec.ts src/database/sqlite-application-probe.spec.ts src/database/sqlite-runtime.spec.ts src/config/db-driver.spec.ts
+        run: npx --no-install vitest run --project unit src/database/dev-sqlite.spec.ts src/database/sqlite-constraints.spec.ts src/database/sqlite-application-probe.spec.ts src/database/sqlite-runtime.spec.ts src/config/db-driver.spec.ts src/modules/traceability/br-catalogue.spec.ts
       - run: npm run db:sqlite:probe
       - run: npm run typecheck
 

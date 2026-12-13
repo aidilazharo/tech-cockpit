@@ -2,6 +2,7 @@ import { EntityManager as CoreEntityManager } from '@mikro-orm/core';
 import { EntityManager as PostgreSqlEntityManager } from '@mikro-orm/postgresql';
 import { Global, Module } from '@nestjs/common';
 import { SqliteDevLoginController } from '../modules/auth/sqlite-dev-login.controller.js';
+import { TraceabilityController } from '../modules/traceability/traceability.controller.js';
 
 /** Only imported by the opt-in SQLite runtime. Existing services inject the PG
  * token; alias it to the actual ORM manager. Dialect-specific operations may
@@ -9,7 +10,7 @@ import { SqliteDevLoginController } from '../modules/auth/sqlite-dev-login.contr
  */
 @Global()
 @Module({
-  controllers: [SqliteDevLoginController],
+  controllers: [SqliteDevLoginController, TraceabilityController],
   providers: [{ provide: PostgreSqlEntityManager, useExisting: CoreEntityManager }],
   exports: [PostgreSqlEntityManager],
 })

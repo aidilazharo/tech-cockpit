@@ -2,6 +2,8 @@
 
 **Status: work in progress, not production-ready.** All 35 BR branches and their updated SQLite fixture foundation are integrated. BR-specific requirements and implementation checklists are retained. The isolated local SQLite developer fixture database is available in source; its MikroORM runtime has not been verified. The Nest HTTP application, PostgreSQL RLS, migration CLI and UAT/production remain PostgreSQL. Full SQLite HTTP runtime, actual BR persistence, UI/API traceability, integration tests and QA/UAT remain pending. No Jira item marked complete by this merge.
 
+Development update: SQLite HTTP runtime and restricted auto-login are now present. The BR/JIRA development inventory toggle and read-only reference API expose the tracker and domain-source links; actual business UI/API mapping and verification remain pending. See [development traceability](../docs/development/br-jira-traceability.md).
+
 Hosted Node 24 release validation has been configured; results must be verified for the current commit in GitHub Actions. SQLite fixture persistence tests have been expanded. No test gate is waived and no Jira items are marked complete.
 
 [SQLite development foundation and limitations](../docs/development/sqlite.md)

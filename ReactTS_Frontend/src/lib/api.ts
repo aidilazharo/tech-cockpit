@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod'
+import { logApiTrace } from '../features/traceability/trace-store'
 
 // Calls the TechCockpit API with the browser session cookies (httpOnly; never readable
 // here). An expired access token is renewed once with POST /auth/refresh and the call
@@ -45,6 +46,10 @@ export function onSessionEnded(listener: () => void): () => void {
 
 function send(path: string, init: RequestInit): Promise<Response> {
   return fetch(path, { ...init, credentials: 'include', headers: { accept: 'application/json', ...init.headers } })
+    .then(response => {
+      logApiTrace(path, init.method ?? 'GET', response)
+      return response
+    })
 }
 
 /** Renews the access token; concurrent callers share one request. */

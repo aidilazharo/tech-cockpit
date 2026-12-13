@@ -2,7 +2,9 @@ import { Drawer } from "@base-ui/react/drawer";
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useMatches } from "react-router";
-import { PageMessage } from "../components/qi";
+import { Button, PageMessage } from "../components/qi";
+import { TraceabilityPanel } from "../features/traceability/TraceabilityPanel";
+import { useTraceStore } from "../features/traceability/trace-store";
 import { CloseIcon, MenuIcon } from "../components/qi/icons";
 import { useAuthStore, type Me } from "../auth/auth-store";
 import { NotificationBell } from "../features/notifications/NotificationBell";
@@ -22,6 +24,9 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const { t } = useTranslation();
   const signOutFailed = useAuthStore((state) => state.signOutFailed);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const traceEnabled = useTraceStore((state) => state.enabled);
+  const setTraceEnabled = useTraceStore((state) => state.setEnabled);
+  const canTrace = me.isSystemAdmin && me.user.username === "sqlite-dev-admin";
   const wide = useMatches().some(
     (match) => (match.handle as { wide?: boolean } | undefined)?.wide,
   );
@@ -72,6 +77,11 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
           </Link>
         </div>
         <div className="flex items-center gap-1">
+          {canTrace && (
+            <Button variant="tertiary" aria-label="BR / JIRA" aria-pressed={traceEnabled} onClick={() => setTraceEnabled(!traceEnabled)}>
+              BR / JIRA {traceEnabled ? "ON" : "OFF"}
+            </Button>
+          )}
           <NotificationBell />
           <UserMenu me={me} />
         </div>
@@ -94,6 +104,7 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               {t("auth.signOutFailed.body")}
             </PageMessage>
           )}
+          {canTrace && traceEnabled && <TraceabilityPanel />}
           {children}
         </main>
       </div>

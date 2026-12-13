@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
+import { useTraceStore } from '../features/traceability/trace-store'
 import { api, ApiContractError, ApiError, onSessionEnded, refreshSession, setAccessExpiry } from './api'
 
 const json = (status: number, body: unknown, type = 'application/json') =>
@@ -17,11 +18,32 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  useTraceStore.getState().setEnabled(false)
+  vi.restoreAllMocks()
 })
 
 const calls = () => fetchMock.mock.calls.map(([path, init]) => `${(init as RequestInit).method} ${path as string}`)
 
 describe('api', () => {
+  it('logs server-supplied BR/JIRA metadata only when the toggle is enabled', async () => {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const reply = () => new Response('{}', { status: 200, headers: {
+      'X-BR-ID': 'BR-057', 'X-JIRA-IDs': 'COC-2646, COC-2648', 'X-Traceability-Status': 'domain-policy-reference-only',
+    } })
+    fetchMock.mockResolvedValueOnce(reply())
+    await api('/api/v1/dev/traceability/BR-057')
+    expect(log).not.toHaveBeenCalled()
+    useTraceStore.getState().setEnabled(true)
+    fetchMock.mockResolvedValueOnce(reply())
+    await api('/api/v1/dev/traceability/BR-057?private=not-logged')
+    expect(log).toHaveBeenCalledWith('[TechCockpit BR/JIRA]', {
+      method: 'GET', path: '/api/v1/dev/traceability/BR-057', status: 200,
+      brId: 'BR-057', jiraIds: 'COC-2646, COC-2648', traceability: 'domain-policy-reference-only',
+    })
+    fetchMock.mockResolvedValueOnce(json(200, {}))
+    await api('/api/v1/me')
+    expect(log).toHaveBeenLastCalledWith('[TechCockpit BR/JIRA]', expect.objectContaining({ brId: null, jiraIds: null, traceability: 'unmapped' }))
+  });
   it('sends cookies and returns JSON', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { ok: true }))
 

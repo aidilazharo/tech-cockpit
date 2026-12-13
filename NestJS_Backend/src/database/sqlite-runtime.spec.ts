@@ -38,6 +38,7 @@ describe('SQLite development HTTP application', () => {
       const server = app.getHttpServer();
       await request(server).get('/api/v1/health').expect(200, { status: 'ok', database: 'up' });
       await request(server).get('/api/v1/me').expect(401);
+      await request(server).get('/api/v1/dev/traceability').expect(401);
       await request(server).post('/api/v1/auth/dev/auto-login').set('X-Forwarded-Proto', 'https')
         .set('Origin', env.APP_BASE_URL).expect(404);
       await request(server).get('/api/v1/auth/dev/login').set('X-Forwarded-Proto', 'https').expect(200);
@@ -50,6 +51,14 @@ describe('SQLite development HTTP application', () => {
       const me = await request(server).get('/api/v1/me').set('Cookie', cookies).expect(200);
       expect(me.body.user.username).toBe('sqlite-dev-admin');
       expect(me.body.isSystemAdmin).toBe(true);
+      const catalogue = await request(server).get('/api/v1/dev/traceability').set('Cookie', cookies).expect(200);
+      expect(catalogue.body.items).toHaveLength(35);
+      expect(catalogue.headers['x-traceability-status']).toBe('catalogue-only');
+      const trace = await request(server).get('/api/v1/dev/traceability/BR-057').set('Cookie', cookies).expect(200);
+      expect(trace.headers['x-br-id']).toBe('BR-057');
+      expect(trace.headers['x-jira-ids']).toBe('COC-2646, COC-2648, COC-2649, COC-2652');
+      expect(trace.body.uiIntegrated).toBe(false);
+      await request(server).get('/api/v1/dev/traceability/BR-999').set('Cookie', cookies).expect(404);
     } finally {
       await app.close();
       await rm(dir, { recursive: true, force: true });

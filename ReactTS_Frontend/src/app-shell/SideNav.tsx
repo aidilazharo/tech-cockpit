@@ -4,6 +4,7 @@ import { useCan } from '../auth/permissions'
 import { useAuthStore } from '../auth/auth-store'
 import { BR_CHANGE_CLASS, canViewBrTracker } from '../features/traceability/br-change'
 import { cn } from '../lib/cn'
+import { useTraceStore } from '../features/traceability/trace-store'
 import { NAV_SECTIONS } from './nav-items'
 
 /**
@@ -14,6 +15,7 @@ export function SideNav({ compact = false, onNavigate }: { compact?: boolean; on
   const { t } = useTranslation()
   const can = useCan()
   const canTrace = useAuthStore(state => canViewBrTracker(state.me))
+  const traceEnabled = useTraceStore(state => state.enabled)
   const sections = NAV_SECTIONS.map((section) => ({
     ...section,
     items: section.items.filter(
@@ -38,7 +40,7 @@ export function SideNav({ compact = false, onNavigate }: { compact?: boolean; on
                   to={item.to}
                   end={item.end}
                   onClick={onNavigate}
-                  title={compact ? t(item.label) : undefined}
+                  title={compact ? t(item.label) + (canTrace && traceEnabled && item.traceIds ? ' — ' + item.traceIds.join(', ') : '') : undefined}
                   className={({ isActive }) =>
                     cn(
                       'flex min-h-10 items-center gap-3 rounded-button border-l-4 border-transparent px-3 text-sm text-text-default',
@@ -50,7 +52,10 @@ export function SideNav({ compact = false, onNavigate }: { compact?: boolean; on
                   }
                 >
                   <item.icon className={cn("size-5 shrink-0", item.brChanged ? "text-current" : "text-icon-default")} />
-                  <span className={cn(compact && 'sr-only lg:not-sr-only')}>{t(item.label)}</span>
+                  <span className={cn('min-w-0 break-words', compact && 'sr-only lg:not-sr-only')}>
+                    {t(item.label)}
+                    {canTrace && traceEnabled && item.traceIds && <span className="block text-xs font-normal">{item.traceIds.join(' · ')}</span>}
+                  </span>
                 </NavLink>
               </li>
             ))}

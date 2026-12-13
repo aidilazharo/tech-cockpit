@@ -1,16 +1,23 @@
-import { Controller, ForbiddenException, Get, NotFoundException, Param, Res } from '@nestjs/common';
+import { Controller, ForbiddenException, Get, NotFoundException, Param, Query, Res } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { Authenticated, CurrentPrincipal, AuditResource } from '../access/decorators.js';
 import type { Principal } from '../access/principal.js';
 import { SQLITE_DEV_USERNAME } from '../../database/sqlite-runtime.js';
 import { BR_CATALOGUE, type BrTraceEntry } from './br-catalogue.js';
+import { evaluateMvp1aEligibility } from '../gate/domain/lifecycle.js';
 import { canPrepareAiUpdate } from '../tct/domain/br55-ai-update-readiness.js';
 
 const BR55_PREVIEW = {
-  uiPath: '/dev/br/tct/BR-055/readiness',
+  uiPath: '/dev/tct/ai-readiness',
   apiPath: '/api/v1/dev/traceability/BR-055/readiness',
   label: 'AI update readiness (synthetic policy preview)',
+};
+
+const BR57_PREVIEW = {
+  uiPath: '/dev/gate/project-eligibility',
+  apiPath: '/api/v1/dev/traceability/BR-057/eligibility',
+  label: 'Project eligibility (policy preview)',
 };
 
 function implementationLinks(entry: BrTraceEntry) {
@@ -20,7 +27,8 @@ function implementationLinks(entry: BrTraceEntry) {
       jiraId,
       status: implemented ? 'domain-policy-only' : 'pending',
       sourcePath: implemented ? entry.sourcePath : null,
-      preview: implemented && entry.brId === 'BR-055' ? BR55_PREVIEW : null,
+      preview: implemented && entry.brId === 'BR-055' ? BR55_PREVIEW :
+        entry.brId === 'BR-057' && jiraId === 'COC-2646' ? BR57_PREVIEW : null,
     };
   });
 }
@@ -56,7 +64,19 @@ export class TraceabilityController {
     res.set('X-JIRA-IDs', entry.domainJiraIds.join(', '));
     res.set('X-Traceability-Status', 'domain-policy-reference-only');
     return { ...entry, implementationLinks: implementationLinks(entry),
-      preview: entry.brId === 'BR-055' ? BR55_PREVIEW : null };
+      preview: entry.brId === 'BR-055' ? BR55_PREVIEW : entry.brId === 'BR-057' ? BR57_PREVIEW : null };
+  }
+
+  @Get('BR-057/eligibility')
+  @Authenticated('Evaluate MVP1a cost eligibility without changing project state')
+  eligibility(@CurrentPrincipal() principal: Principal, @Query('totalMyr') raw: unknown, @Res({ passthrough: true }) res: Response) {
+    this.authorize(principal);
+    const totalMyr = typeof raw === 'string' && raw.length <= 64 ? raw : null;
+    res.set('Cache-Control', 'no-store');
+    res.set('X-BR-ID', 'BR-057');
+    res.set('X-JIRA-IDs', 'COC-2646');
+    res.set('X-Traceability-Status', 'synthetic-policy-execution');
+    return { totalMyr, eligibility: evaluateMvp1aEligibility(totalMyr) };
   }
 
   @Get('BR-055/readiness')

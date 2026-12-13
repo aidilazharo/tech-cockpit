@@ -33,14 +33,14 @@ export function Br55ReadinessPage() {
   return (
     <>
       <Link className="text-text-link underline" to="/dev/br/tct">Back to Tech Control Tower BR tracker</Link>
-      <h1 className={'heading-1 ' + BR_CHANGE_CLASS}>BR-055 — AI update readiness</h1>
-      <div className="flex flex-wrap gap-2">
+      <h1 className={'heading-1 ' + BR_CHANGE_CLASS}>{traceEnabled ? 'BR-055 — ' : ''}AI update readiness</h1>
+      {traceEnabled && <div className="flex flex-wrap gap-2">
         {IDS.map(id => <Tag key={id} className={BR_CHANGE_CLASS}>{id}{task === id ? ' (selected)' : ''}</Tag>)}
-      </div>
+      </div>}
       <p className="text-text-subdued">Synthetic development policy preview. This executes the existing canPrepareAiUpdate function; it does not generate summaries, read PMO data, or modify reporting sections.</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="secondary" onClick={() => void result.refetch()} loading={result.isFetching}>Run readiness checks</Button>
-        <a className="text-text-link underline" href={PATH} target="_blank" rel="noreferrer">Open API response (GET)</a>
+        {traceEnabled && <a className="text-text-link underline" href={PATH} target="_blank" rel="noreferrer">Open API response (GET)</a>}
 
       </div>
       <p role="status" className="text-sm font-semibold">{traceEnabled ? 'API trace ON — console logging enabled' : 'API trace OFF — console logging disabled'}</p>

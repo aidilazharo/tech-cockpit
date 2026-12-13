@@ -82,18 +82,21 @@ export function TraceabilityPanel({ module, initialBr = 'BR-057' }: { module?: B
           <label className={"flex flex-col gap-1 text-sm font-semibold " + BR_CHANGE_CLASS}>
             Select BR
             <select value={selected} onChange={event => setSelected(event.target.value)} className={"min-h-10 w-full rounded-button border border-divider-default bg-surface-default px-3 " + BR_CHANGE_CLASS}>
-              {items.map(item => <option key={item.brId} value={item.brId}>{item.brId} — {item.title}</option>)}
+              {items.map(item => <option key={item.brId} value={item.brId}>{traceEnabled ? item.brId + ' — ' : ''}{item.title}</option>)}
             </select>
           </label>
           {detail.isPending && <p role="status">Loading references…</p>}
           {detail.isError && <p role="alert">BR references unavailable.</p>}
           {entry && (
             <>
-              <div className="flex flex-wrap items-center gap-2">{entry.preview
-                ? <Link className={LINK_CLASS} to={entry.preview.uiPath}>{entry.brId}</Link>
-                : <span className={"text-sm " + BR_CHANGE_CLASS}>{entry.brId}</span>}<span className={"text-sm " + BR_CHANGE_CLASS}>{entry.module}</span></div>
+              <div className="flex flex-wrap items-center gap-2">
+                {traceEnabled && <span className={"text-sm " + BR_CHANGE_CLASS}>{entry.brId}</span>}
+                <span className={"text-sm " + BR_CHANGE_CLASS}>{entry.module}</span>
+              </div>
+              {entry.preview && <Link className={LINK_CLASS} to={entry.preview.uiPath}>{entry.preview.label}</Link>}
               <h3 className={"font-semibold " + BR_CHANGE_CLASS}>{entry.title}</h3>
               <p className="text-sm">Domain policy only · Business integration pending · {entry.verifiedComplete} of {entry.taskIds.length} verified complete</p>
+              {traceEnabled && <>
               <div className="flex flex-col gap-1">
                 <h4 className={"text-sm font-semibold " + BR_CHANGE_CLASS}>Domain implementation references</h4>
                 <div className="flex flex-wrap gap-1">
@@ -118,7 +121,8 @@ export function TraceabilityPanel({ module, initialBr = 'BR-057' }: { module?: B
                 </ul>
                 {traceEnabled && <p className="break-all text-sm text-text-subdued">Checklist: <code>JIRA/{entry.brId}-IMPLEMENTATION.md</code></p>}
               </div>
-              {traceEnabled && <Button variant="secondary" onClick={() => void detail.refetch()}>Inspect API trace again</Button>}
+              <Button variant="secondary" onClick={() => void detail.refetch()}>Inspect API trace again</Button>
+              </>}
             </>
           )}
         </>

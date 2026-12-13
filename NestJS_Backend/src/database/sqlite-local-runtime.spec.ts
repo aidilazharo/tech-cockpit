@@ -55,6 +55,12 @@ describe('Local SQLite runtime', () => {
       expect(me.body.isSystemAdmin).toBe(true);
       await request(server).get('/api/v1/dev/traceability/BR-055/readiness')
         .set('Host', 'localhost:5173').set('Cookie', cookies).expect(200);
+      for (const [amount, expected] of [['249999.99', 'eligible'], ['250000', 'ineligible'], ['bad', 'unknown']]) {
+        const result = await request(server).get('/api/v1/dev/traceability/BR-057/eligibility')
+          .query({ totalMyr: amount }).set('Host', 'localhost:5173').set('Cookie', cookies)
+          .expect('X-BR-ID', 'BR-057').expect('X-JIRA-IDs', 'COC-2646').expect(200);
+        expect(result.body.eligibility).toBe(expected);
+      }
       await request(server).get('/api/v1/me').set('Host', 'evil.example').set('Cookie', cookies).expect(403);
       await request(server).get('/api/v1/health').set('Host', 'localhost:3000').expect(200);
     } finally {

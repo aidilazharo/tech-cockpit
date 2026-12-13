@@ -3,7 +3,6 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useMatches } from "react-router";
 import { Button, PageMessage } from "../components/qi";
-import { TraceabilityPanel } from "../features/traceability/TraceabilityPanel";
 import { useTraceStore } from "../features/traceability/trace-store";
 import { BR_CHANGE_CLASS, canViewBrTracker } from "../features/traceability/br-change";
 import { CloseIcon, MenuIcon } from "../components/qi/icons";
@@ -31,9 +30,6 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
   const matches = useMatches();
   const wide = matches.some(
     (match) => (match.handle as { wide?: boolean } | undefined)?.wide,
-  );
-  const isTrackerPage = matches.some(
-    (match) => (match.handle as { brTracker?: boolean } | undefined)?.brTracker,
   );
 
   return (
@@ -109,7 +105,6 @@ export function AppShell({ me, children }: { me: Me; children: ReactNode }) {
               {t("auth.signOutFailed.body")}
             </PageMessage>
           )}
-          {canTrace && traceEnabled && !isTrackerPage && <TraceabilityPanel />}
           {children}
         </main>
       </div>

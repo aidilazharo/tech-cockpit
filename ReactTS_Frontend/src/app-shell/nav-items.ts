@@ -34,6 +34,8 @@ export interface NavItem {
   permission?: string | string[]
   /** Explicitly BR-related UI; do not infer from a module's name. */
   brChanged?: boolean
+  /** Explicit evidence for the implemented feature, displayed only with tracing ON. */
+  traceIds?: readonly string[]
   /** The existing SQLite synthetic administrator only. */
   devTrackerOnly?: boolean
   /** Match the path exactly (home). */
@@ -56,11 +58,19 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
-    heading: 'nav.brChanges',
+    heading: 'nav.gateDevelopment',
     brChanged: true,
     items: [
+      { to: '/dev/gate/project-eligibility', label: 'nav.projectEligibilityPreview', icon: CheckIcon, brChanged: true, devTrackerOnly: true, traceIds: ['BR-057', 'COC-2646'] },
       { to: BR_TRACKERS.gate.path, label: BR_TRACKERS.gate.label, icon: PortfolioIcon, brChanged: true, devTrackerOnly: true },
-      { to: BR_TRACKERS.tct.path, label: BR_TRACKERS.tct.label, icon: LandscapeIcon, brChanged: true, devTrackerOnly: true },
+    ],
+  },
+  {
+    heading: 'nav.tctDevelopment',
+    brChanged: true,
+    items: [
+      { to: '/dev/tct/ai-readiness', label: 'nav.aiReadinessPreview', icon: LandscapeIcon, brChanged: true, devTrackerOnly: true, traceIds: ['BR-055', 'COC-2623', 'COC-2626', 'COC-2627'] },
+      { to: BR_TRACKERS.tct.path, label: BR_TRACKERS.tct.label, icon: ListIcon, brChanged: true, devTrackerOnly: true },
     ],
   },
   {

@@ -58,6 +58,8 @@ describe("BR / JIRA development traceability", () => {
     const toggle = await screen.findByRole("button", { name: "BR / JIRA" });
     expect(toggle).toHaveAttribute("aria-pressed", "false");
     fireEvent.click(toggle);
+    expect(screen.queryByRole("region", { name: "BR / JIRA traceability" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "GATE / PMO BR tracker" }));
     expect((await screen.findAllByText("COC-2648 — Policy only")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("link", { name: "COC-2648" })).not.toBeInTheDocument();
     expect(screen.getByText("NestJS_Backend/src/modules/gate/domain/lifecycle.ts")).toBeInTheDocument();
@@ -65,7 +67,8 @@ describe("BR / JIRA development traceability", () => {
     expect(screen.getByRole("heading", { level: 1 })).toBeInTheDocument();
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(toggle);
-    expect(screen.queryByRole("region", { name: "BR / JIRA traceability" })).not.toBeInTheDocument();
+    expect(screen.queryByText("COC-2648 — Policy only")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "BR / JIRA traceability" })).toBeInTheDocument();
   });
   it("does not show the toggle for existing users", async () => {
     signInWith([]);
@@ -105,11 +108,14 @@ describe("BR change colours", () => {
     expect(await screen.findByRole("heading", { name: gate.title })).toHaveClass("br-change-title");
     expect(screen.queryByRole("option", { name: /BR-050/ })).not.toBeInTheDocument();
     expect(screen.getByText(/API trace OFF/)).toBeInTheDocument();
+    expect(screen.queryByText("COC-2646 — Policy only")).not.toBeInTheDocument();
+    expect(screen.getByRole("option", { name: gate.title })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Inspect API trace again" })).not.toBeInTheDocument();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(/API trace ON/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Inspect API trace again" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /BR-057/ })).toBeInTheDocument();
     expect(screen.getAllByRole("region", { name: "BR / JIRA traceability" })).toHaveLength(1);
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-pressed", "false");
@@ -151,6 +157,7 @@ describe("BR-055 implementation destinations", () => {
     const me = useAuthStore.getState().me!;
     useAuthStore.setState({ me: { ...me, isSystemAdmin: true } });
     renderRoute("/dev/br/tct");
+    fireEvent.click(await screen.findByRole("button", { name: "BR / JIRA" }));
     fireEvent.change(await screen.findByRole("combobox", { name: "Select BR" }), { target: { value: "BR-055" } });
     await screen.findByText("COC-2629 — Pending");
     expect(screen.queryByRole("link", { name: "COC-2629" })).not.toBeInTheDocument();
@@ -160,8 +167,33 @@ describe("BR-055 implementation destinations", () => {
     expect(await screen.findByText("Ready to prepare")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open API response (GET)" })).toHaveAttribute("href", preview.apiPath);
     expect(screen.queryByRole("link", { name: "Backend policy source" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "BR / JIRA" }));
     expect(screen.getByText(/API trace ON/)).toBeInTheDocument();
     expect(screen.getByText(sourcePath)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "BR / JIRA" }));
+    expect(screen.getByRole("heading", { level: 1, name: "AI update readiness" })).toBeInTheDocument();
+    expect(screen.queryByText("COC-2627 (selected)")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open API response (GET)" })).not.toBeInTheDocument();
+  });
+});
+
+describe("PMO policy preview", () => {
+  it("shows identifiers only while tracing is on and calls the eligibility API", async () => {
+    const mock = mockApi();
+    mock.on("GET /api/v1/me/notifications/unread-count", json(200, { unread: 0 }));
+    mock.on("GET /api/v1/dev/traceability/BR-057/eligibility?totalMyr=249999.99", json(200, { eligibility: "eligible", totalMyr: "249999.99" }));
+    signInWith([], { username: "sqlite-dev-admin" });
+    const me = useAuthStore.getState().me!;
+    useAuthStore.setState({ me: { ...me, isSystemAdmin: true } });
+    renderRoute("/dev/gate/project-eligibility");
+    expect(await screen.findByRole("heading", { level: 1, name: "Project eligibility" })).toBeInTheDocument();
+    expect(screen.queryByText("COC-2646", { exact: true })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "BR / JIRA" }));
+    expect(screen.getByText("COC-2646", { exact: true })).toBeInTheDocument();
+    fireEvent.change(screen.getByRole("textbox", { name: "Total implementation cost (MYR)" }), { target: { value: "249999.99" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check eligibility" }));
+    expect(await screen.findByText("Eligible for MVP1a")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "BR / JIRA" }));
+    expect(screen.queryByText("COC-2646", { exact: true })).not.toBeInTheDocument();
+    expect(screen.getByText("Eligible for MVP1a")).toBeInTheDocument();
   });
 });

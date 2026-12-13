@@ -1,11 +1,12 @@
 /** Development-only provisional reporting template. Never assert enterprise approval. */
+import {parseSyntheticProjects,type SyntheticProject} from './synthetic-pmo.js';
 export const DRIVERS=['Innovation and Adoption','Critical-System Availability','Enterprise Integration','Technology Expense','Legacy Modernisation'] as const;
 export type Threshold={driver:string;version:number;effective:string;min:number;max:number;amber:number;green:number;direction:'higher'|'lower';reference:string;actor:string};
 export const CATEGORIES=['Investment','VONB','OPEX Savings','Claims Savings'] as const;
 export type Context={year:string;month:string;function:string};
 export type Row={category:string;label:string;value:number;source:string;actor:string;recordedAt:string};
-export type Snapshot=Context&{revision:number;rows:Row[];thresholds?:Threshold[];actor:string;updatedAt:string};
-export type Command={action:string;revision:number;category?:string;csv?:string;label?:string;value?:number;reason?:string;confirmed?:boolean;source?:string;driver?:string;effective?:string;min?:number;max?:number;amber?:number;green?:number;direction?:'higher'|'lower';reference?:string};
+export type Snapshot=Context&{revision:number;rows:Row[];thresholds?:Threshold[];projects?:SyntheticProject[];pmoReference?:string;actor:string;updatedAt:string};
+export type Command={action:string;revision:number;category?:string;csv?:string;label?:string;value?:number;reason?:string;confirmed?:boolean;source?:string;driver?:string;effective?:string;min?:number;max?:number;amber?:number;green?:number;direction?:'higher'|'lower';reference?:string;projects?:unknown};
 export type Issue={row:number;field:string;value:string;reason:string};
 export class WorkflowError extends Error {constructor(message:string,readonly details:Issue[]=[]){super(message)}}
 function fail(message:string):never{throw new WorkflowError(message)}
@@ -43,6 +44,11 @@ export function transition(current:Snapshot,cmd:Command,actor:string,now:string)
   confirm();const thresholds=next.thresholds??=[];
   if(thresholds.some(t=>t.driver===driver&&t.effective===effective))fail('Effective period already defined; prior versions are retained');
   thresholds.push({driver,version:Math.max(0,...thresholds.filter(t=>t.driver===driver).map(t=>t.version))+1,effective,min,max,amber,green,direction,reference,actor});
+ }
+ else if(cmd.action==='pmo'){
+  if(!text(cmd.reference)||!cmd.reference.startsWith('SYNTH-'))fail('Synthetic mapping reference required');
+  confirm();const projects=parseSyntheticProjects(cmd.projects,current);if(!projects)fail('Invalid project contract, source or reporting tags');
+  next.projects=projects;next.pmoReference=cmd.reference;
  }
  else fail('Unknown command');
  return next;

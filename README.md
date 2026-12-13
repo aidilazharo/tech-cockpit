@@ -2,7 +2,7 @@
 
 Enterprise technology one-stop centre for AIA: Technology Reference Model (TRM) with System Architecture Design (SAD) documents and ServiceNow sync, PMO investment and outcome tracking with a unified approval centre, a Tech Control Tower for executives, and vendor management.
 
-> Status: foundation built (Okta SAML sign-in, access control, approval engine, audit, API keys, Qi design system). TRM part 1 built: ServiceNow exports loaded with `npm run trm:sync` (in NestJS_Backend), browse pages and TRM assessment. Landscape views come next.
+> Status: the platform foundation, TRM catalogue and ServiceNow ingestion, landscape and roadmap views, SAD document/diagram workflows, and approval centre are implemented in source. PMO is being specified; Tech Control Tower and dedicated vendor management are planned. Implementation is not production sign-off.
 
 ## Repository
 
@@ -49,4 +49,8 @@ npm run dev                    # http://localhost:5173 -> Sign in with Okta; com
 
 ## Quality gates
 
-Both projects: `npm run lint`, `npm run typecheck`, `npm run test:cov` (≥ 95% coverage), plus `npm run test:e2e`. The frontend's `npm run test:e2e:okta` signs in through the real Okta dev tenant (needs `ReactTS_Frontend/.env.e2e.local`). The backend also runs `npm run db -- check` (entities match migrations) and keeps `openapi.json` current.
+Both projects: `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test:cov` (≥ 99% lines, statements, branches and functions), plus `npm run test:e2e`. The frontend's `npm run test:e2e:okta` signs in through the real Okta dev tenant (needs `ReactTS_Frontend/.env.e2e.local`). The backend also runs `npm run db -- check` (entities match migrations) and keeps `openapi.json` current.
+
+## Deployment readiness
+
+The production target is Azure App Service (Linux), Node.js 24 LTS, Azure PostgreSQL 15, Okta SAML and Azure Blob Storage with Defender. Follow the [DevSecOps handover](docs/devsecops/handover.md). The development branch's [readiness workflow](.github/workflows/readiness.yml) runs validation only; it does not publish source files or deploy to production. Do not use GitHub Pages to publish the repository or treat an ATGV mock preview as a deployment test.

@@ -14,8 +14,13 @@ if /i "%~1"=="frontend" goto frontend
 if /i "%~1"=="prepare" goto prepare
 if /i "%~1"=="browser" goto browser
 if /i "%~1"=="diagnose" goto diagnose
-echo Usage: install.bat [backend^|frontend^|prepare^|browser^|diagnose]
+if /i "%~1"=="offline" goto offline
+echo Usage: install.bat [backend^|frontend^|prepare^|browser^|diagnose^|offline]
 exit /b 1
+
+:offline
+set "NPM_CONFIG_OFFLINE=true"
+echo Offline npm mode: only cached packages will be used.
 
 :all
 echo Checking for previous Tech Cockpit servers...
@@ -94,8 +99,13 @@ if not errorlevel 1 (
     echo Existing dependencies verified. Skipping npm ci.
     exit /b 0
 )
-echo Missing or incomplete dependencies. Running npm ci...
-call npm.cmd ci --include=dev --bin-links=true || exit /b 1
+echo Missing or incomplete dependencies. Installing from npm cache first...
+call npm.cmd ci --include=dev --bin-links=true --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000
+if errorlevel 1 (
+    echo Dependency installation failed. If registry access is restricted, use your approved corporate npm registry or a complete offline npm cache.
+    echo See install\README.md for offline setup. Do not disable TLS certificate verification.
+    exit /b 1
+)
 node "%~dp0check-dependencies.mjs" "%~1"
 exit /b %errorlevel%
 

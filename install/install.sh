@@ -45,8 +45,11 @@ ensure_dependencies() {
   if node "$ROOT/install/check-dependencies.mjs" "$cli"; then
     echo "Existing dependencies verified. Skipping npm ci."
   else
-    echo "Missing or incomplete dependencies. Running npm ci..."
-    npm ci --include=dev --bin-links=true
+    echo "Missing or incomplete dependencies. Installing from npm cache first..."
+    if ! npm ci --include=dev --bin-links=true --prefer-offline --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000; then
+      echo "Dependency installation failed. Use an approved corporate npm registry or a complete offline cache; see install/README.md." >&2
+      return 1
+    fi
     node "$ROOT/install/check-dependencies.mjs" "$cli"
   fi
 }
@@ -68,7 +71,14 @@ run_frontend() {
   exec npm run dev -- --host localhost --port 5173 --strictPort
 }
 
-case "${1:-all}" in
+mode="${1:-all}"
+if [[ "$mode" == offline ]]; then
+  export NPM_CONFIG_OFFLINE=true
+  echo "Offline npm mode: only cached packages will be used."
+  mode=all
+fi
+
+case "$mode" in
   prepare) local_config ;;
   backend)
     local_config
@@ -111,5 +121,5 @@ case "${1:-all}" in
     echo "Checking backend and frontend before opening the browser."
     wait -n "$backend_pid" "$frontend_pid"
     ;;
-  *) echo "Usage: bash install/install.sh [backend|frontend|prepare]" >&2; exit 1 ;;
+  *) echo "Usage: bash install/install.sh [backend|frontend|prepare|offline]" >&2; exit 1 ;;
 esac

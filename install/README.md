@@ -121,3 +121,54 @@ to the loopback backend. The backend still rejects non-loopback peers,
 unexpected Host/Origin and cross-origin Fetch Metadata. Local HTTP 403
 responses include a non-sensitive X-TechCockpit-Local-Rejection reason;
 the diagnostic command prints it and verifies the pre-login /me returns 401.
+
+## Restricted networks and offline npm installation
+
+The local installers reuse verified node_modules without accessing a registry.
+If dependency installation is needed, npm ci uses --prefer-offline, skips
+audit/funding requests and limits registry retries. Missing packages still
+require a reachable configured registry unless offline mode is selected.
+
+Windows, with no registry requests from npm itself:
+```bat
+install\install.bat offline
+```
+
+Linux: `bash install/install.sh offline`. Offline mode requires all necessary
+package tarballs and metadata in the npm cache. Package lifecycle scripts
+are not a network sandbox and may have their own network requirements.
+
+For a new Windows workstation, an authorized connected machine running the
+same release, Windows architecture and Node.js version can prepare a portable
+cache (use an empty/new cache folder):
+```bat
+set "NPM_CONFIG_CACHE=C:\TechCockpit-npm-cache"
+cd NestJS_Backend
+npm.cmd ci --include=dev --bin-links=true --no-audit --no-fund
+cd ..\ReactTS_Frontend
+npm.cmd ci --include=dev --bin-links=true --no-audit --no-fund
+cd ..
+```
+Run those commands from the repository root with servers stopped. Check each
+npm command succeeds. Validate completeness by repeating both npm ci commands
+with --offline before distributing the cache. Use an approved transfer
+channel, and transfer only the package cache (the _cacache directory), not
+npm configuration, credentials or logs. On the recipient's machine copy the
+cache to C:\TechCockpit-npm-cache\_cacache and run from the repository root:
+```bat
+set "NPM_CONFIG_CACHE=C:\TechCockpit-npm-cache"
+install\install.bat offline
+```
+Refresh the cache when either package-lock.json changes. Optional packages
+and native binaries may differ across OS and CPU architectures. This is a
+cache preparation workflow, not a prebuilt installer or bundled cache.
+
+Alternatively, use the approved corporate npm registry and proxy/CA settings
+provided by IT. The installer respects npm configuration and environment
+variables (including NPM_CONFIG_REGISTRY, NPM_CONFIG_CACHE, HTTPS_PROXY and
+NPM_CONFIG_CAFILE). Check the configured registry with npm config get registry
+and test it with npm ping when online access is allowed. Do not disable TLS
+certificate verification, use arbitrary public mirrors or commit npm tokens.
+No global npm configuration is modified by the installer. The registry
+must supply the locked packages; lockfile URLs and package lifecycle scripts
+can affect whether all downloads work through a corporate mirror.

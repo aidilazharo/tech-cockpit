@@ -9,6 +9,9 @@ import { NoteSchema, NotesSchema, OptionsSchema, type Context, type ReportingOpt
 
 const PATH = '/api/v1/dev/tct/commentary'
 const KEY = ['tct', 'commentary'] as const
+// The three free-text technology performance entries are a synthetic offline slice.
+const offlinePerformance = import.meta.env.MODE === 'offline'
+const performanceCards = ['innovation', 'integration', 'legacy']
 type Editing = { section: string; card: string; label: string; text: string; revision: number }
 
 function Dashboard({ options }: { options: ReportingOptions }) {
@@ -33,14 +36,15 @@ function Dashboard({ options }: { options: ReportingOptions }) {
     const item = options.layout.find(item => item.section === section)!
     return <section key={section} className="flex min-w-0 flex-col gap-3">
       <h2 className="heading-3">{item.title}</h2>
-      {trace && <div className="flex flex-wrap gap-2"><Tag className={BR_CHANGE_CLASS}>BR-074</Tag><Tag className={BR_CHANGE_CLASS}>COC-2809</Tag>{item.editable && <><Tag className={BR_CHANGE_CLASS}>BR-050</Tag><Tag className={BR_CHANGE_CLASS}>COC-2580</Tag></>}</div>}
+      {trace && <div className="flex flex-wrap gap-2"><Tag className={BR_CHANGE_CLASS}>BR-074</Tag><Tag className={BR_CHANGE_CLASS}>COC-2809</Tag>{offlinePerformance && section === '2/5' && <><Tag className={BR_CHANGE_CLASS}>BR-052</Tag><Tag className={BR_CHANGE_CLASS}>COC-2602</Tag><Tag className={BR_CHANGE_CLASS}>COC-2604</Tag></>}{item.editable && <><Tag className={BR_CHANGE_CLASS}>BR-050</Tag><Tag className={BR_CHANGE_CLASS}>COC-2580</Tag></>}</div>}
       <div className={item.section === '1/5' ? 'grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4' : item.section === '2/5' ? 'grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5' : 'grid grid-cols-1 gap-2 sm:grid-cols-2'}>
         {item.cards.map(card => {
           const note = data.data?.items.find(note => note.section === section && note.card === card.id)
-          return <article key={card.id} className="flex min-w-0 flex-col gap-2 rounded-card border border-divider-default p-3">
+          const editablePerformance = offlinePerformance && section === '2/5' && performanceCards.includes(card.id)
+          return <article key={card.id} aria-label={card.label} className="flex min-w-0 flex-col gap-2 rounded-card border border-divider-default p-3">
             <h3 className="break-words text-sm font-semibold">{card.label}</h3>
             {section === '1/5' && <p className="text-sm text-text-subdued">KPI data unavailable</p>}
-            {section === '2/5' ? <p className="text-sm text-text-subdued">{card.id === 'expense' ? 'Actual: awaiting verified Expense Ratio result' : 'Target / Actual: not available'}</p> :
+            {section === '2/5' && !editablePerformance ? <p className="text-sm text-text-subdued">{card.id === 'expense' ? 'Actual: awaiting verified Expense Ratio result' : 'Target / Actual: not available'}</p> :
               <><p className="min-h-12 whitespace-pre-wrap break-words text-sm">{note?.text || 'No commentary recorded.'}</p>
                 <Button variant="tertiary" size="md" aria-label={'Edit ' + card.label} disabled={!data.isSuccess} onClick={() => { mutation.reset(); setEditing({ section, card: card.id, label: card.label, text: note?.text ?? '', revision: note?.revision ?? 0 }) }}>Edit</Button></>}
           </article>

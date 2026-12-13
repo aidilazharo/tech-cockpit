@@ -18,6 +18,12 @@
 - 3 isolated JavaScript policy checks passed in the authoring runtime; the same cases are committed as Vitest tests, but repository-native Vitest, TypeScript compilation, lint, integration, QA/UAT and the 99% coverage gate were not run (dependencies unavailable).
 - No live endpoint, database, UI or permission changes; integration and remaining acceptance criteria are pending. No Jira completion checkbox changed. WIP push explicitly requested; full-suite push gate unsatisfied. No PR.
 
+## Development integration update — 2026-12-13
+
+- All BR branch tips are already ancestors of development; no redundant merges were needed.
+- Started COC-2602 / COC-2604 in the separate synthetic browser SQLite edition: three independent text inputs on the fixed Technology Performance cards, with context-specific persistence. Existing Expense Ratio Actual stays unavailable until a verified authoritative source is configured. No mock Actual, live permission grant or production endpoint was added.
+- Added browser checks for all five headings, three distinct saved values, reload persistence and unavailable Actual. The earlier test could match the edit dialog rather than the saved card; the updated test requires dialog closure and the saved card before reloading. Root cause of the previous persistence timeout is not yet proven. CI and QA/UAT pending; no Jira item marked complete.
+
 ## Completion status
 
 | Metric | Count |

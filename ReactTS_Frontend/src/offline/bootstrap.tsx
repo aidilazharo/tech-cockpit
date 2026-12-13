@@ -1,3 +1,4 @@
+/* eslint-disable react-refresh/only-export-components -- isolated static entry point; never hot-reloaded */
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createHashRouter, Link, Outlet, RouterProvider } from 'react-router'
@@ -37,10 +38,10 @@ function Shell({ download }: { download: () => Promise<void> }) {
   </div>
 }
 function Welcome() {
-  const [cacheStatus, setCacheStatus] = useState('Preparing offline cache…')
+  const [cacheStatus, setCacheStatus] = useState(() => 'serviceWorker' in navigator ? 'Preparing offline cache…' : 'Offline cache unavailable in this browser.')
   useEffect(() => {
     let active = true
-    if (!('serviceWorker' in navigator)) { setCacheStatus('Offline cache unavailable in this browser.'); return }
+    if (!('serviceWorker' in navigator)) return
     navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(async () => {
       if (!navigator.serviceWorker.controller) await new Promise<void>(resolve => {
         const changed = () => { if (navigator.serviceWorker.controller) { navigator.serviceWorker.removeEventListener('controllerchange', changed); resolve() } }

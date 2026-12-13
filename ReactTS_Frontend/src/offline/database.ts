@@ -99,7 +99,7 @@ export async function openOfflineDatabase() {
   const loader = await new Promise<Loader>((resolve,reject)=>{
     const script = document.createElement('script')
     script.src = new URL('sqlite/sql-wasm.js',base).href
-    script.onload = () => { const init = (window as unknown as {initSqlJs?: Loader}).initSqlJs; init ? resolve(init) : reject(new Error('SQLite loader missing')) }
+    script.onload = () => { const init = (window as unknown as {initSqlJs?: Loader}).initSqlJs; if (init) resolve(init); else reject(new Error('SQLite loader missing')) }
     script.onerror = () => reject(new Error('SQLite assets unavailable'))
     document.head.append(script)
   })

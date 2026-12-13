@@ -6,6 +6,8 @@ try {
   const page = await context.newPage()
   const base = 'http://127.0.0.1:4173/tech-cockpit/'
   const external = []
+  page.on('pageerror',error=>console.error('Browser error:',error.message))
+  page.on('console',msg=>{if(msg.type()==='error')console.error('Browser console:',msg.text())})
   page.on('request',req=>{if(req.url().startsWith('http')&&!req.url().startsWith(base))external.push(req.url())})
   await page.goto(base)
   await page.getByText('Offline cache ready. You can disconnect the network.').waitFor({timeout:120000})
@@ -24,9 +26,22 @@ try {
   await page.getByRole('button',{name:'Edit Investment',exact:true}).click()
   await page.getByLabel('Commentary',{exact:true}).fill('Synthetic offline commentary')
   await page.getByRole('button',{name:'Save',exact:true}).click()
-  await page.getByText('Synthetic offline commentary',{exact:true}).waitFor()
+  await page.getByRole('dialog').waitFor({state:'hidden'})
+  await page.getByRole('article',{name:'Investment',exact:true}).getByText('Synthetic offline commentary',{exact:true}).waitFor()
   await page.reload()
-  await page.getByText('Synthetic offline commentary',{exact:true}).waitFor()
+  await page.getByRole('article',{name:'Investment',exact:true}).getByText('Synthetic offline commentary',{exact:true}).waitFor()
+  const entries = [['Innovation and Adoption','Synthetic innovation note'],['Enterprise Integration','Synthetic integration note'],['Legacy Modernisation','Synthetic legacy note']]
+  for (const [label,text] of entries) {
+    await page.getByRole('button',{name:'Edit '+label,exact:true}).click()
+    await page.getByLabel('Commentary',{exact:true}).fill(text)
+    await page.getByRole('button',{name:'Save',exact:true}).click()
+    await page.getByRole('dialog').waitFor({state:'hidden'})
+    await page.getByRole('article',{name:label,exact:true}).getByText(text,{exact:true}).waitFor()
+  }
+  await page.reload()
+  for (const [label,text] of entries) await page.getByRole('article',{name:label,exact:true}).getByText(text,{exact:true}).waitFor()
+  await page.getByRole('article',{name:'Technology Expense',exact:true}).getByText('Actual: awaiting verified Expense Ratio result',{exact:true}).waitFor()
+  for (const label of ['Innovation and Adoption','Critical-System Availability','Enterprise Integration','Technology Expense','Legacy Modernisation']) await page.getByRole('heading',{name:label,exact:true}).waitFor()
   const downloadPromise = page.waitForEvent('download')
   await page.getByRole('button',{name:'Export SQLite'}).click()
   const download = await downloadPromise

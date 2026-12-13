@@ -73,6 +73,17 @@ describe('PMO generalized financial and workflow integration',()=>{
   expect(v2.versions[0].snapshot.benefitsJustification).toBe('Synthetic justification');
   expect(v2.versions[1].snapshot.benefitsJustification).toBe('Revised synthetic justification');
  });
+ it('requires post-approval PIC assignment without changing the locked package',()=>{
+  const activity={id:row.id,activity:'Synthetic delivery',pic:'',start:today,end:today,remarks:''};
+  const v=submitted({revision:1,data:{...data,start:today,delivery:[activity]}});
+  const tb=next(next(next(v,'approve'),'approve'),'tbp',{reason:'Synthetic evidence'});
+  const c=next(tb,'confirm-centre');
+  expect(()=>next(c,'finance-complete',{capex:'MA.0333.01.2',opex:'OPEX'})).toThrow(/PIC/);
+  const assigned=next(c,'assign-pic',{activityId:activity.id,pic:actor});
+  expect(assigned.versions[0].snapshot.delivery[0].pic).toBe('');
+  expect(assigned.picAssignments[activity.id]).toBe(actor);
+  expect(next(assigned,'finance-complete',{capex:'MA.0333.01.2',opex:'OPEX'}).step).toBe('Execution');
+ });
  it('routes equality to Finance without date confirmation and rejects stale actions',()=>{
   const v=submitted({revision:1,data:{...data,start:today}});
   const x=next(next(v,'approve'),'approve');

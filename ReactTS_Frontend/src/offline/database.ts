@@ -1,4 +1,4 @@
-import { WorkflowAction,WorkflowState,WorkflowError,transition,stageFor,malaysiaDate,actionsForStep,returnedChangesAllowed } from '../features/gate/gate-workflow'
+import { WorkflowAction,WorkflowState,WorkflowError,transition,stageFor,malaysiaDate,actionsForStep,picActions,returnedChangesAllowed } from '../features/gate/gate-workflow'
 import { activeCentre,syntheticCentres,syntheticArchitecture } from '../features/gate/gate-reference'
 import { ApprovalData,ApprovalWrite, InitiationWrite } from '../features/gate/gate-draft.schemas'
 import type { Me } from '../auth/auth-store'
@@ -93,7 +93,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
     if(action==='workflow'){
       const key='workflow:'+id,row=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',[key])[0]
       const prior=row?WorkflowState.parse(JSON.parse(String(row.payload))):null
-      if(method==='GET')return response({state:prior,canSimulate:true,allowedActions:['architectureDiscovery','projectApproval','financialChargeCode'].includes(String(project.workflowStage))?actionsForStep(prior?.step??'Draft'):[]})
+      if(method==='GET')return response({state:prior,canSimulate:true,allowedActions:['architectureDiscovery','projectApproval','financialChargeCode'].includes(String(project.workflowStage))?[...actionsForStep(prior?.step??'Draft'),...picActions(prior)]:[]})
       if(method!=='POST')return error(405,'Method not supported')
       if(project.workflowStage!==(prior?stageFor(prior):'architectureDiscovery'))return error(409,'Complete required stages first')
       const draft=rows(db,'SELECT payload,revision FROM gate_draft WHERE id=?',['approval:'+id])[0]
@@ -105,6 +105,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
         if(!activeCentre(centres,snapshot.costCentre)||![snapshot.sponsor,snapshot.businessOwner,snapshot.businessProductOwner].every(id=>STAFF.some(x=>x.id===id)))return error(409,'Select active synthetic references')
         if(snapshot.delivery.some(row=>row.pic&&!STAFF.some(x=>x.id===row.pic)))return error(409,'Select active PIC')
       }
+      if(input.action==='assign-pic'&&!STAFF.some(x=>x.id===input.pic))return error(409,'Select active PIC')
       if(input.action==='confirm-centre'&&!activeCentre(centres,prior?.versions.at(-1)?.snapshot.costCentre))return error(409,'Revise inactive centre')
       if(input.action==='revise-centre'&&!activeCentre(centres,input.centre))return error(409,'Select active centre')
       if(input.action==='finance-complete'&&!activeCentre(centres,prior?.centre))return error(409,'Confirm active centre')
@@ -115,7 +116,7 @@ function dispatch(db: Sqlite, path: string, init: RequestInit): Response {
       db.run('UPDATE projects SET workflowStage=?,projectStatus=? WHERE id=?',[stageFor(next),next.step==='Execution'?'Execution':'Initiation & Planning',id])
       db.run('INSERT INTO gate_draft_audit(draftId,actorId,revision,updatedAt) VALUES(?,?,?,?)',[key,ADMIN,next.revision,at])
       recordEvent(db,id,'gate.synthetic.'+WorkflowAction.parse(body).action)
-      return response({state:next,canSimulate:true,allowedActions:actionsForStep(next.step)})
+      return response({state:next,canSimulate:true,allowedActions:[...actionsForStep(next.step),...picActions(next)]})
     }
     if (action === 'draft') return project.workflowStage === 'architectureDiscovery' ? draftRequest(db, 'approval:' + id, method, body, true) : error(409, 'Complete team assignment first')
     // Explicit single-session simulation: assigned role is a fixture, actor remains ADMIN.

@@ -279,6 +279,7 @@ export class GateProjectsService {
           if(!activeCentre(centres,snapshot.costCentre)||![snapshot.sponsor,snapshot.businessOwner,snapshot.businessProductOwner].every(actor=>active.includes(actor)))throw new ConflictException('Choose active synthetic Cost Centre, Sponsor, Business Owner and Business Product Owner');
           if(snapshot.delivery.some(row=>row.pic&&!active.includes(row.pic)))throw new ConflictException('Select active synthetic PIC');
         }
+        if(input.action==='assign-pic'&&!(await this.activeSyntheticStaff(em)).some(user=>user.id===input.pic))throw new ConflictException('Select active synthetic PIC');
         if(input.action==='confirm-centre'&&!activeCentre(centres,prior?.versions.at(-1)?.snapshot.costCentre))throw new ConflictException('Submitted centre is no longer active; revise centre');
         if(input.action==='revise-centre'&&!activeCentre(centres,input.centre))throw new ConflictException('Select an active revised cost centre');
         if(input.action==='finance-complete'&&!activeCentre(centres,prior?.centre))throw new ConflictException('Confirm an active cost centre first');

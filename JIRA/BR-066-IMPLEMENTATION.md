@@ -28,6 +28,10 @@
 - Implementation source: `NestJS_Backend/src/modules/gate/`, `ReactTS_Frontend/src/features/gate/`, browser SQLite dispatch in `ReactTS_Frontend/src/offline/database.ts`. See [all-phase implementation record](PMO-GENERALIZED-IMPLEMENTATION.md).
 - Comprehensive tests and acceptance sign-off are deferred; Jira checkboxes remain unchanged. Do not infer verified completion from this implementation note.
 
+## Post-approval PIC increment
+
+- Missing PIC remains optional during draft submission; assigned team can complete pending activity ownership after EXCO approval. Server and browser validate active staff, record the assignment against the locked package and block Finance completion while owners are missing. Development convention resolves the contradictory PIC requirement without modifying the approved snapshot. Tests not executed.
+
 ## Completion status
 
 | Metric | Count |

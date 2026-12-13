@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import { LAYOUT } from '../../../../NestJS_Backend/src/modules/tct/tct-reporting-options'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { json, mockApi, renderRoute, signInWith } from '../../test/harness'
@@ -6,13 +7,7 @@ import { useAuthStore } from '../../auth/auth-store'
 
 const PATH = '/api/v1/dev/tct/commentary'
 const baseline = { year: '2026', month: '12', function: 'All' }
-const cards = (labels: string[]) => labels.map(label => ({ id: label.toLowerCase().replaceAll(' ', '-'), label }))
-const options = { years: ['2026', '2027'], months: ['11', '12'], functions: ['All', 'Technology'], baseline, layout: [
-  { section: '1/5', title: 'Enterprise Outcomes', editable: true, cards: cards(['Investment', 'VONB', 'OPEX Savings', 'Claims Savings']) },
-  { section: '2/5', title: 'Technology Performance', editable: false, cards: [{ id: 'innovation', label: 'Innovation and Adoption' }, { id: 'availability', label: 'Critical-System Availability' }, { id: 'integration', label: 'Enterprise Integration' }, { id: 'expense', label: 'Technology Expense' }, { id: 'legacy', label: 'Legacy Modernisation' }] },
-  { section: '3/5', title: 'Enterprise commentary', editable: true, cards: cards(['Distribution', 'Customer', 'Operations and Employee', 'Healthcare']) },
-  { section: '4/5', title: 'Technology capabilities', editable: true, cards: cards(['Data and AI', 'Resilience', 'Technology and Security', 'Governance and Financial']) },
-] }
+const options = { years: ['2026', '2027'], months: ['11', '12'], functions: ['All', 'Technology'], baseline, layout: LAYOUT }
 
 afterEach(() => vi.unstubAllGlobals())
 

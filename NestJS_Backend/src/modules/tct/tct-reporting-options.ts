@@ -21,6 +21,20 @@ export const LAYOUT = [
   ] },
 ] as const;
 
+/** BR-074: the server response must preserve the source-defined section/card contract. */
+export function matchesFixedReportingLayout(layout: readonly {
+  section: string; title: string; editable: boolean;
+  cards: readonly { id: string; label: string }[];
+}[]): boolean {
+  return layout.length === LAYOUT.length && LAYOUT.every((expected, index) => {
+    const actual = layout[index];
+    return actual.section === expected.section && actual.title === expected.title &&
+      actual.editable === expected.editable && actual.cards.length === expected.cards.length &&
+      expected.cards.every((card, cardIndex) =>
+        actual.cards[cardIndex].id === card.id && actual.cards[cardIndex].label === card.label);
+  });
+}
+
 /** BR-052: only these three Technology Performance cards accept narrative text. */
 export function isPerformanceCommentaryCard(section: string, card: string): boolean {
   return section === '2/5' && ['innovation', 'integration', 'legacy'].includes(card);

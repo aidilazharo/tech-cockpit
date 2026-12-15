@@ -3,74 +3,75 @@
   "repository": "aidilazharo/tech-cockpit",
   "branch": "main",
   "history_complete": true,
-  "scope": "main and tagged release history; generated ledger commits excluded",
+  "scope": "All commits reachable from main or commit tags; self-generated ledger commits excluded; unmerged untagged branches excluded.",
+  "total_commit_count": 14,
   "releases": [],
   "unreleased": {
     "commit_count": 14,
     "commits": [
       {
         "sha": "357b5f8968b4feb9f5af3c403eeb09a3385a0815",
-        "date": "2026-10-30T12:56:48Z",
+        "date": "2026-10-30T20:56:48+08:00",
         "subject": "Initial commit"
       },
       {
         "sha": "1ac09a4b852ff49f76d5753c2d15d31979f24120",
-        "date": "2026-11-21T13:41:49Z",
+        "date": "2026-11-21T21:41:49+08:00",
         "subject": "initial commit"
       },
       {
         "sha": "795a3ff903e4877aa9ed89bd30f5b0be8bce1b41",
-        "date": "2026-11-22T12:46:01Z",
+        "date": "2026-11-22T20:46:01+08:00",
         "subject": "docs(dev): standardize Tech Cockpit local preview and development contract"
       },
       {
         "sha": "7a52c1c115d56db41af8694f805fa249fca1dd96",
-        "date": "2026-11-25T22:30:35Z",
+        "date": "2026-11-26T06:30:35+08:00",
         "subject": "feat: add Windows x64 portable Tech Cockpit packaging"
       },
       {
         "sha": "84534afbb8a764eb347cfcfed055bf67db4a21bf",
-        "date": "2026-11-25T22:30:45Z",
+        "date": "2026-11-26T06:30:45+08:00",
         "subject": "docs: list Windows x64 compatible locked dependencies"
       },
       {
         "sha": "6f8b27e3afd9ac0e89ecbea069ddd99d30806eb8",
-        "date": "2026-11-25T22:30:51Z",
+        "date": "2026-11-26T06:30:51+08:00",
         "subject": "ci: build portable Windows Tech Cockpit archive"
       },
       {
         "sha": "222fc832a1a52f647293e43afa2e15fb9a38482b",
-        "date": "2026-11-25T22:48:31Z",
+        "date": "2026-11-26T06:48:31+08:00",
         "subject": "feat: declare required Windows x64 offline dependencies for ATGV"
       },
       {
         "sha": "4fe60c9dd9274725d410069967d7a63025100bc4",
-        "date": "2026-11-25T22:48:46Z",
+        "date": "2026-11-26T06:48:46+08:00",
         "subject": "feat: build split Windows npm archives and lockfile-bound inventories"
       },
       {
         "sha": "76c4285f8f9a75bda693a93a563be7f7086bc49f",
-        "date": "2026-11-25T22:48:56Z",
+        "date": "2026-11-26T06:48:56+08:00",
         "subject": "fix: make dependency fingerprints independent of Git line endings"
       },
       {
         "sha": "00b275643d3117aee30e2bfe6722782ed17c97cd",
-        "date": "2026-11-25T22:48:59Z",
+        "date": "2026-11-26T06:48:59+08:00",
         "subject": "ci: publish ATGV dependency archives directly to main"
       },
       {
         "sha": "d5184cc960ab1bb1e0124737a153c25998ab4cff",
-        "date": "2026-11-25T22:50:48Z",
+        "date": "2026-11-26T06:50:48+08:00",
         "subject": "docs: describe nested ATGV checkout and no-install Windows workflow"
       },
       {
         "sha": "3ab6f68a3660aec983bb1d4fc81b338bceebd9ce",
-        "date": "2026-11-25T22:51:44Z",
+        "date": "2026-11-26T06:51:44+08:00",
         "subject": "fix: preserve offline archive chunk bytes during Git checkout"
       },
       {
         "sha": "56c9baeaa654bbd9ef459f355512a4cb92403867",
-        "date": "2026-11-25T22:51:47Z",
+        "date": "2026-11-26T06:51:47+08:00",
         "subject": "ci: rebuild offline archives after binary attributes update"
       },
       {
@@ -94,7 +95,35 @@
       "fix: preserve offline archive chunk bytes during Git checkout",
       "ci: rebuild offline archives after binary attributes update",
       "build: refresh ATGV Windows x64 npm dependencies"
-    ]
+    ],
+    "changes_by_category": {
+      "Updates": [
+        "Initial commit",
+        "initial commit"
+      ],
+      "Documentation": [
+        "docs(dev): standardize Tech Cockpit local preview and development contract",
+        "docs: list Windows x64 compatible locked dependencies",
+        "docs: describe nested ATGV checkout and no-install Windows workflow"
+      ],
+      "Features": [
+        "feat: add Windows x64 portable Tech Cockpit packaging",
+        "feat: declare required Windows x64 offline dependencies for ATGV",
+        "feat: build split Windows npm archives and lockfile-bound inventories"
+      ],
+      "Build, testing and maintenance": [
+        "ci: build portable Windows Tech Cockpit archive",
+        "ci: publish ATGV dependency archives directly to main",
+        "ci: rebuild offline archives after binary attributes update",
+        "build: refresh ATGV Windows x64 npm dependencies"
+      ],
+      "Fixes": [
+        "fix: make dependency fingerprints independent of Git line endings",
+        "fix: preserve offline archive chunk bytes during Git checkout"
+      ]
+    }
   },
-  "draft_releases": []
+  "draft_releases": [],
+  "unresolved_releases": [],
+  "noncommit_tags": []
 }

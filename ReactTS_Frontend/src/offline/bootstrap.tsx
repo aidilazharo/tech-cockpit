@@ -13,24 +13,13 @@ import { GateProjectsPage } from '../features/gate/GateProjectsPage'
 import { TctReportingPage } from '../features/tct/TctReportingPage'
 import { ProjectEligibilityPage } from '../features/traceability/ProjectEligibilityPage'
 import { Br55ReadinessPage } from '../features/traceability/Br55ReadinessPage'
-import { BrTrackerPage } from '../features/traceability/BrTrackerPage'
-import { BR_TRACKERS } from '../features/traceability/br-change'
-import { useTraceStore } from '../features/traceability/trace-store'
 import { openOfflineDatabase, syntheticMe } from './database'
 
-function Shell({ download }: { download: () => Promise<void> }) {
-  const trace = useTraceStore(state => state.enabled)
-  const toggle = useTraceStore(state => state.toggle)
-  const [status, setStatus] = useState('')
+function Shell() {
   return <div className="flex min-h-dvh flex-col bg-surface-default text-text-default">
     <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-divider-default bg-surface-default px-4 py-3">
       <Link to="/"><Brand /></Link>
-      <div className="flex flex-wrap items-center gap-3">
-        <button className="rounded-button border border-divider-default px-3 py-2" aria-label="BR / JIRA" aria-pressed={trace} onClick={toggle}>BR / JIRA {trace ? 'ON' : 'OFF'}</button>
-        <button className="rounded-button border border-divider-default px-3 py-2" onClick={() => void download().then(() => setStatus('SQLite export prepared.')).catch(() => setStatus('SQLite export failed.'))}>Export SQLite</button>
-      </div>
     </header>
-    <div role="note" className="border-b border-divider-default p-3 text-sm font-semibold">Development environment · Synthetic data only. Do not enter real business or personal data. {status}</div>
     <div className="flex flex-1 flex-col md:flex-row">
       <nav aria-label="Main navigation" className="shrink-0 border-b border-divider-default md:w-60 md:border-b-0 md:border-r"><SideNav /></nav>
       <main className="mx-auto flex w-full min-w-0 max-w-480 flex-col gap-6 p-4 md:p-8"><Outlet context={syntheticMe} /></main>
@@ -71,21 +60,19 @@ function Welcome() {
         <Link className="text-text-link underline" to="/dev/tct/ai-readiness">AI update readiness</Link>
       </section>
     </div>
-    <p className="text-sm text-text-subdued">Records are stored on this browser only. Use Export SQLite to back up your data. Live enterprise integrations are not connected.</p>
+    <p className="text-sm text-text-subdued">Records are stored on this browser only. Use sample records only. Live enterprise integrations are not connected.</p>
   </>
 }
 export async function startOffline() {
   const database = await openOfflineDatabase()
   setOfflineTransport(database.request)
   useAuthStore.setState({ status: 'signed-in', me: syntheticMe })
-  const router = createHashRouter([{ element: <Shell download={database.download} />, children: [
+  const router = createHashRouter([{ element: <Shell />, children: [
     { index: true, element: <Welcome /> },
     { path: 'dev/gate/projects', element: <GateProjectsPage /> },
     { path: 'dev/gate/project-eligibility', element: <ProjectEligibilityPage /> },
     { path: 'dev/tct/tech-to-enterprise', element: <TctReportingPage /> },
     { path: 'dev/tct/ai-readiness', element: <Br55ReadinessPage /> },
-    { path: 'dev/br/gate', element: <BrTrackerPage key="gate" tracker={BR_TRACKERS.gate} /> },
-    { path: 'dev/br/tct', element: <BrTrackerPage key="tct" tracker={BR_TRACKERS.tct} /> },
     { path: '*', element: <><h1 className="heading-1">Page not available</h1><Link to="/">Return home</Link></> },
   ] }])
   createRoot(document.getElementById('root')!).render(<QueryClientProvider client={createQueryClient(true)}><ThemeController /><RouterProvider router={router} /></QueryClientProvider>)

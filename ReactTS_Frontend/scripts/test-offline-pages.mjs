@@ -13,6 +13,9 @@ try {
   await page.getByText('Application ready.',{exact:true}).waitFor({timeout:120000})
   await page.getByRole('heading',{name:'Welcome to TechCockpit',exact:true}).waitFor()
   assert.doesNotMatch(await page.locator('body').innerText(), /offline/i)
+  assert.equal(await page.getByRole('button',{name:'BR / JIRA'}).count(),0)
+  assert.equal(await page.getByRole('button',{name:'Export SQLite'}).count(),0)
+  assert.equal(await page.getByText('Development environment · Synthetic data only. Do not enter real business or personal data.',{exact:false}).count(),0)
   await page.getByRole('link',{name:'Open My Projects'}).click()
   await page.getByLabel('Project Title').fill('Synthetic offline test')
   await page.getByLabel('Project Overview').fill('Test records only')
@@ -44,12 +47,26 @@ try {
   for (const [label,text] of entries) await page.getByRole('article',{name:label,exact:true}).getByText(text,{exact:true}).waitFor()
   await page.getByRole('article',{name:'Technology Expense',exact:true}).getByText('Actual: awaiting verified Expense Ratio result',{exact:true}).waitFor()
   for (const label of ['Innovation and Adoption','Critical-System Availability','Enterprise Integration','Technology Expense','Legacy Modernisation']) await page.getByRole('heading',{name:label,exact:true}).waitFor()
-  const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button',{name:'Export SQLite'}).click()
-  const download = await downloadPromise
-  const stream = await download.createReadStream()
-  const chunks=[]; for await (const chunk of stream) chunks.push(chunk)
-  assert.equal(Buffer.concat(chunks).subarray(0,16).toString(),'SQLite format 3\0')
+  // Check the actual persisted SQLite bytes without exposing a download control.
+  const sqliteHeader = await page.evaluate(async () => {
+    const db = await new Promise((resolve,reject)=>{
+      const request = indexedDB.open('techcockpit-offline-v1:'+location.pathname,1)
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      const bytes = await new Promise((resolve,reject)=>{
+        const request = db.transaction('database','readonly').objectStore('database').get('sqlite')
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })
+      return Array.from(new Uint8Array(bytes).subarray(0,16))
+    } finally { db.close() }
+  })
+  assert.equal(Buffer.from(sqliteHeader).toString(),'SQLite format 3\0')
+  assert.equal(await page.getByRole('button',{name:'BR / JIRA'}).count(),0)
+  assert.equal(await page.getByRole('button',{name:'Export SQLite'}).count(),0)
+  assert.equal(await page.getByText('Development environment · Synthetic data only. Do not enter real business or personal data.',{exact:false}).count(),0)
   assert.deepEqual(external,[])
-  console.log('Offline reload, PMO persistence, TCT persistence and SQLite file export verified')
+  console.log('Offline reload, PMO persistence, TCT persistence, SQLite storage format and simplified header verified')
 } finally { await browser.close() }

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "baseline": "d4eba60f2cadf92a04e8b8b032d829ae10c35b28",
+  "counts": {
+    "businessRequirements": 35,
+    "jiraItems": 320,
+    "verifiedComplete": 0,
+    "acceptancePending": 320
+  },
+  "checklistDocumentsRead": [
+    "BR-050",
+    "BR-057",
+    "BR-058",
+    "BR-059",
+    "BR-060"
+  ],
+  "updates": [
+    {
+      "brId": "BR-058",
+      "jiraIds": [
+        "COC-2658",
+        "COC-2660"
+      ],
+      "status": "partial",
+      "commit": "d4eba60f2cadf92a04e8b8b032d829ae10c35b28",
+      "summary": "Added browser-local per-user recent-project and favorite preferences filtered to authorized project results. Unit/component test source added; exact candidate results pending. Remaining sidebar hierarchy, role-aware navigation, function search and complete acceptance remain open.",
+      "tests": [
+        "ReactTS_Frontend/src/features/gate/project-preferences.test.ts",
+        "ReactTS_Frontend/src/features/gate/GateProjectsPage.test.tsx"
+      ]
+    }
+  ],
+  "limitations": [
+    "All requirement source paths checked; only five BR checklists read during inventory initialization. Titles, priority, execution dependencies and implementation evidence require per-item audit.",
+    "No verified task closure claimed."
+  ]
+}

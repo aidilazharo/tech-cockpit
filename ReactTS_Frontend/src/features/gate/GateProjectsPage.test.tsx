@@ -14,9 +14,26 @@ function devSignIn() {
   useAuthStore.setState({ me: { ...useAuthStore.getState().me!, isSystemAdmin: true } })
 }
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => { vi.unstubAllGlobals(); localStorage.clear() })
 
 describe('GATE / PMO persisted project workflow', () => {
+  it('shows only authorized recent projects, caps the list at three, and toggles a favorite', async () => {
+    const api = mockApi()
+    devSignIn()
+    const userId = useAuthStore.getState().me!.user.id
+    const key = 'techcockpit:project-preferences:' + location.pathname + ':' + userId
+    const projects = [1, 2, 3, 4].map(n => ({ ...project, id: 'TECH-2026-' + String(n).padStart(6, '0'), title: 'Project ' + n }))
+    localStorage.setItem(key, JSON.stringify({ recent: ['TECH-2026-999999', ...projects.map(p => p.id)], favorites: [] }))
+    api.on('GET ' + PATH, json(200, { items: projects }))
+    renderRoute('/dev/gate/projects')
+    const recent = await screen.findByRole('region', { name: 'Recent projects' })
+    expect(within(recent).getAllByRole('button', { name: /^Open recent project / })).toHaveLength(3)
+    expect(within(recent).queryByRole('button', { name: /999999|000004/ })).not.toBeInTheDocument()
+    await userEvent.click(within(recent).getByRole('button', { name: 'Add favorite ' + projects[0].id }))
+    expect(within(recent).getByRole('button', { name: 'Remove favorite ' + projects[0].id })).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() => expect(JSON.parse(localStorage.getItem(key)!).favorites).toEqual([projects[0].id]))
+  })
+
   it('denies non-development users without calling the project API', async () => {
     const api = mockApi()
     signInWith([])

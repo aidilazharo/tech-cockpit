@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router'
 import { useMe } from '../../auth/use-me'
@@ -7,6 +7,8 @@ import { api } from '../../lib/api'
 import { BR_CHANGE_CLASS, canViewBrTracker } from '../traceability/br-change'
 import { useTraceStore } from '../traceability/trace-store'
 import { GateProjectSchema, GateProjectsSchema, GateStaffSchema, type GateProject } from './gate-project.schemas'
+
+import { readProjectPreferences, rememberProject, toggleFavorite, visibleRecent, writeProjectPreferences } from './project-preferences'
 
 const PATH = '/api/v1/dev/gate/projects'
 const KEY = ['gate', 'projects'] as const
@@ -105,14 +107,27 @@ function ProjectSubmission({ onSubmitted }: { onSubmitted: (id: string) => void 
 
 /** Persistent development business slice, not a completed GATE workflow. */
 export function GateProjectsPage() {
-  const authorized = canViewBrTracker(useMe())
+  const me = useMe()
+  if (!canViewBrTracker(me)) return <><h1 className="heading-1">Access denied</h1><PageMessage variant="warning" title="Development administrator required" /></>
+  return <AuthorizedProjectsPage key={me.user.id} userId={me.user.id} />
+}
+
+function AuthorizedProjectsPage({ userId }: { userId: string }) {
+  const preferenceKey = 'techcockpit:project-preferences:' + location.pathname + ':' + userId
+  const [preferences, setPreferences] = useState(() => readProjectPreferences(preferenceKey))
+  useEffect(() => { writeProjectPreferences(preferenceKey, preferences) }, [preferenceKey, preferences])
   const [params, setParams] = useSearchParams()
   const selected = params.get('project')
   const [search, setSearch] = useState('')
-  const projects = useQuery({ queryKey: KEY, queryFn: () => api(PATH, { schema: GateProjectsSchema }), enabled: authorized })
-  const detail = useQuery({ queryKey: [...KEY, selected], queryFn: () => api(PATH + '/' + encodeURIComponent(selected!), { schema: GateProjectSchema }), enabled: authorized && !!selected })
-  if (!authorized) return <><h1 className="heading-1">Access denied</h1><PageMessage variant="warning" title="Development administrator required" /></>
+  const projects = useQuery({ queryKey: KEY, queryFn: () => api(PATH, { schema: GateProjectsSchema }) })
+  const detail = useQuery({ queryKey: [...KEY, selected], queryFn: () => api(PATH + '/' + encodeURIComponent(selected!), { schema: GateProjectSchema }), enabled: !!selected })
   const items = projects.data?.items ?? []
+  const currentIds = items.map(project => project.id)
+  const recent = visibleRecent(preferences, currentIds)
+  const openProject = (id: string) => {
+    setPreferences(value => rememberProject(value, id))
+    setParams({ project: id })
+  }
   const filtered = items.filter(project => (project.id + ' ' + project.title).toLowerCase().includes(search.trim().toLowerCase()))
   return <>
     <h1 className={'heading-1 ' + BR_CHANGE_CLASS}>GATE / PMO — My Projects</h1>
@@ -123,16 +138,27 @@ export function GateProjectsPage() {
         <Button onClick={() => setParams({})} disabled={!selected}>Initiate New Project</Button>
         <h2 className="heading-3">My Projects</h2>
         <TextField label="Search projects" value={search} onChange={event => setSearch(event.target.value)} />
+        {projects.isSuccess && recent.length > 0 && <section aria-label="Recent projects" className="flex flex-col gap-2">
+          <h3 className="heading-4">Recent projects</h3>
+          {recent.map(id => {
+            const project = items.find(item => item.id === id)!
+            return <div key={id} className="flex min-w-0 items-center gap-1">
+              <Button variant="secondary" className="min-w-0 flex-1" aria-label={'Open recent project ' + id + ' — ' + project.title} aria-current={selected === id ? 'page' : undefined} onClick={() => openProject(id)}>{id} — {project.title}</Button>
+              <Button variant="tertiary" aria-label={(preferences.favorites.includes(id) ? 'Remove favorite ' : 'Add favorite ') + id} aria-pressed={preferences.favorites.includes(id)} onClick={() => setPreferences(value => toggleFavorite(value, id))}>{preferences.favorites.includes(id) ? '★' : '☆'}</Button>
+            </div>
+          })}
+          <Button variant="tertiary" onClick={() => setSearch('')}>View All My Projects</Button>
+        </section>}
         {projects.isPending && <p role="status">Loading projects…</p>}
         {projects.isError && <><PageMessage variant="error" title="Unable to load projects" /><Button variant="secondary" onClick={() => void projects.refetch()}>Retry</Button></>}
         {projects.isSuccess && filtered.length === 0 && <p>No matching projects.</p>}
         <div className="flex flex-col gap-2">
-          {filtered.map(project => <Button key={project.id} variant="secondary" aria-current={selected === project.id ? 'page' : undefined} onClick={() => setParams({ project: project.id })}>{project.id} — {project.title}</Button>)}
+          {filtered.map(project => <Button key={project.id} variant="secondary" aria-current={selected === project.id ? 'page' : undefined} onClick={() => openProject(project.id)}>{project.id} — {project.title}</Button>)}
         </div>
         <p className="text-sm text-text-subdued">Showing up to 100 most recently submitted projects.</p>
       </aside>
       <div className="min-w-0">
-        {!selected ? <ProjectSubmission onSubmitted={id => setParams({ project: id })} /> :
+        {!selected ? <ProjectSubmission onSubmitted={openProject} /> :
           detail.isPending ? <p role="status">Loading project…</p> :
           detail.isError ? <><PageMessage variant="error" title="Project unavailable" /><Button variant="secondary" onClick={() => void detail.refetch()}>Retry</Button></> :
           detail.data && <ProjectReference project={detail.data} />}

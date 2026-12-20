@@ -3,5 +3,21 @@
   "scope": "aidilazharo/tech-cockpit",
   "inventoryStatus": "not_inventoried",
   "purpose": "Task tracking initialized; existing work has not been inventoried.",
-  "tasks": []
+  "tasks": [],
+  "executionTemplate": {
+    "schema": 1,
+    "taskId": null,
+    "startedAt": null,
+    "endedAt": null,
+    "attemptCount": null,
+    "attemptCountSince": null,
+    "lastAttemptStartedAt": null,
+    "lastAttemptEndedAt": null,
+    "attemptStatus": "not_observed",
+    "developmentPlan": null,
+    "testPlan": null,
+    "testErrorLogs": null,
+    "modelsUsed": null,
+    "modelHistory": null
+  }
 }

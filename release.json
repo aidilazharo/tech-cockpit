@@ -4,10 +4,10 @@
   "branch": "main",
   "history_complete": true,
   "scope": "All commits reachable from main or commit tags; self-generated ledger commits excluded; unmerged untagged branches excluded.",
-  "total_commit_count": 14,
+  "total_commit_count": 17,
   "releases": [],
   "unreleased": {
-    "commit_count": 14,
+    "commit_count": 17,
     "commits": [
       {
         "sha": "357b5f8968b4feb9f5af3c403eeb09a3385a0815",
@@ -78,6 +78,21 @@
         "sha": "f095bf86f9b95e96e581f36915b4f25b4e12ade0",
         "date": "2026-11-25T22:53:57Z",
         "subject": "build: refresh ATGV Windows x64 npm dependencies"
+      },
+      {
+        "sha": "3776d1c73b2a09957fd012ee6de651dae9c74983",
+        "date": "2026-12-20T11:50:53+08:00",
+        "subject": "Initialize standard implementation backlog"
+      },
+      {
+        "sha": "5ea483e81de42033b092547d71fd3c7b77b42f1a",
+        "date": "2026-12-20T12:10:19+08:00",
+        "subject": "Add development model fields to task tracking"
+      },
+      {
+        "sha": "ede2455abd91d5bd82b3a7723b2aa4f3e8f97c8c",
+        "date": "2026-12-20T12:14:48+08:00",
+        "subject": "Add model commit and task context fields to backlog"
       }
     ],
     "changes": [
@@ -94,12 +109,16 @@
       "docs: describe nested ATGV checkout and no-install Windows workflow",
       "fix: preserve offline archive chunk bytes during Git checkout",
       "ci: rebuild offline archives after binary attributes update",
-      "build: refresh ATGV Windows x64 npm dependencies"
+      "build: refresh ATGV Windows x64 npm dependencies",
+      "Initialize standard implementation backlog",
+      "Add development model fields to task tracking",
+      "Add model commit and task context fields to backlog"
     ],
     "changes_by_category": {
       "Updates": [
         "Initial commit",
-        "initial commit"
+        "initial commit",
+        "Initialize standard implementation backlog"
       ],
       "Documentation": [
         "docs(dev): standardize Tech Cockpit local preview and development contract",
@@ -109,7 +128,9 @@
       "Features": [
         "feat: add Windows x64 portable Tech Cockpit packaging",
         "feat: declare required Windows x64 offline dependencies for ATGV",
-        "feat: build split Windows npm archives and lockfile-bound inventories"
+        "feat: build split Windows npm archives and lockfile-bound inventories",
+        "Add development model fields to task tracking",
+        "Add model commit and task context fields to backlog"
       ],
       "Build, testing and maintenance": [
         "ci: build portable Windows Tech Cockpit archive",

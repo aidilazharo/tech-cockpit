@@ -5,7 +5,7 @@ Repository: `aidilazharo/tech-cockpit`
 Generated from Git ancestry. Published means a GitHub release exists; tagged or draft is not proof of deployment.
 Schoolday platform markers are listed separately and do not imply store approval.
 
-Tracked source commits: **14**. Release groups: **0**.
+Tracked source commits: **17**. Release groups: **0**.
 
 ## Unreleased
 
@@ -13,6 +13,7 @@ Tracked source commits: **14**. Release groups: **0**.
 
 - Initial commit
 - initial commit
+- Initialize standard implementation backlog
 
 ### Documentation
 
@@ -25,6 +26,8 @@ Tracked source commits: **14**. Release groups: **0**.
 - feat: add Windows x64 portable Tech Cockpit packaging
 - feat: declare required Windows x64 offline dependencies for ATGV
 - feat: build split Windows npm archives and lockfile-bound inventories
+- Add development model fields to task tracking
+- Add model commit and task context fields to backlog
 
 ### Build, testing and maintenance
 

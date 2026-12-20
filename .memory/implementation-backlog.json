@@ -18,6 +18,9 @@
     "testPlan": null,
     "testErrorLogs": null,
     "modelsUsed": null,
-    "modelHistory": null
+    "modelHistory": null,
+    "latestTaskCommit": null,
+    "appArea": null,
+    "taskSummary": null
   }
 }
